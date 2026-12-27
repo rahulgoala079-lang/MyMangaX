@@ -1,5 +1,6 @@
 package com.mangadost.app.ui.screens
 
+import com.mangadost.app.routeArg
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -84,7 +85,7 @@ fun HistoryScreen(nav: NavHostController) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    nav.navigate("reader/${entry.manga.source}/${entry.manga.id}/${entry.chapterId}?page=${entry.page}")
+                                    nav.navigate("reader/${entry.manga.source}/${routeArg(entry.manga.id)}/${routeArg(entry.chapterId)}?page=${entry.page}")
                                 }
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,

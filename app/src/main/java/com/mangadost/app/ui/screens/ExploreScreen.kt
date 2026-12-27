@@ -1,5 +1,6 @@
 package com.mangadost.app.ui.screens
 
+import com.mangadost.app.routeArg
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -141,7 +142,7 @@ fun ExploreScreen(nav: NavHostController) {
                     } else {
                         MangaGrid(
                             mangas = list,
-                            onOpen = { m -> nav.navigate("detail/${m.source}/${m.id}") },
+                            onOpen = { m -> nav.navigate("detail/${m.source}/${routeArg(m.id)}") },
                             header = {
                                 ExploreHeader(
                                     sort = sort,
@@ -155,7 +156,7 @@ fun ExploreScreen(nav: NavHostController) {
                                             } catch (e: Exception) {
                                                 null
                                             }
-                                            if (pick != null) nav.navigate("detail/${pick.source}/${pick.id}")
+                                            if (pick != null) nav.navigate("detail/${pick.source}/${routeArg(pick.id)}")
                                         }
                                     },
                                 )

@@ -1,5 +1,6 @@
 package com.mangadost.app.ui.screens
 
+import com.mangadost.app.routeArg
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -56,7 +57,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -200,7 +200,7 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
                                 actionLabel = actionLabel,
                                 canRead = nextChapter != null,
                                 onRead = {
-                                    nextChapter?.let { nav.navigate("reader/$source/$id/${it.id}") }
+                                    nextChapter?.let { nav.navigate("reader/$source/${routeArg(id)}/${routeArg(it.id)}") }
                                 },
                                 onToggleLibrary = {
                                     Library.toggle(ctx, m)
@@ -243,7 +243,7 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
                                     items(related, key = { it.source + ":" + it.id }) { r ->
                                         MangaCard(
                                             manga = r,
-                                            onClick = { nav.navigate("detail/${r.source}/${r.id}") },
+                                            onClick = { nav.navigate("detail/${r.source}/${routeArg(r.id)}") },
                                             modifier = Modifier.width(104.dp),
                                         )
                                     }
@@ -284,7 +284,7 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
                                     chapter = c,
                                     read = readIds.contains(c.id),
                                     current = c.id == history?.chapterId,
-                                    onOpen = { nav.navigate("reader/$source/$id/${c.id}") },
+                                    onOpen = { nav.navigate("reader/$source/${routeArg(id)}/${routeArg(c.id)}") },
                                     onDownload = {
                                         val state = Downloads.state(c.id)
                                         if (state != null && state.state == "done") {
@@ -320,7 +320,7 @@ private fun DetailHeader(
         Box(Modifier.fillMaxWidth().height(300.dp)) {
             MangaCover(
                 url = manga.coverUrl,
-                modifier = Modifier.fillMaxSize().blur(32.dp),
+                modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
             Box(

@@ -1,5 +1,6 @@
 package com.mangadost.app.ui.screens
 
+import com.mangadost.app.routeArg
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,7 +111,7 @@ fun LibraryScreen(nav: NavHostController) {
             } else {
                 MangaGrid(
                     mangas = list,
-                    onOpen = { m -> nav.navigate("detail/${m.source}/${m.id}") },
+                    onOpen = { m -> nav.navigate("detail/${m.source}/${routeArg(m.id)}") },
                 )
             }
         }
@@ -158,7 +159,7 @@ fun UpdatesScreen(nav: NavHostController) {
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            nav.navigate("reader/${item.manga.source}/${item.manga.id}/${item.newChapters.first().id}")
+                                            nav.navigate("reader/${item.manga.source}/${routeArg(item.manga.id)}/${routeArg(item.newChapters.first().id)}")
                                         }
                                         .padding(horizontal = 16.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,

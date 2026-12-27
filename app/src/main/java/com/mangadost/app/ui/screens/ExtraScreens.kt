@@ -1,5 +1,6 @@
 package com.mangadost.app.ui.screens
 
+import com.mangadost.app.routeArg
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -176,7 +177,7 @@ fun BookmarksScreen(nav: NavHostController) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    nav.navigate("reader/${b.source}/${b.mangaId}/${b.chapterId}?page=${b.page}")
+                                    nav.navigate("reader/${b.source}/${routeArg(b.mangaId)}/${routeArg(b.chapterId)}?page=${b.page}")
                                 }
                                 .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -219,7 +220,7 @@ fun DownloadsScreen(nav: NavHostController) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { nav.navigate("reader/${d.source}/${d.mangaId}/${d.chapterId}") }
+                                .clickable { nav.navigate("reader/${d.source}/${routeArg(d.mangaId)}/${routeArg(d.chapterId)}") }
                                 .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

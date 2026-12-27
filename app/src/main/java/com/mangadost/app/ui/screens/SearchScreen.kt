@@ -1,5 +1,6 @@
 package com.mangadost.app.ui.screens
 
+import com.mangadost.app.routeArg
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -160,7 +161,7 @@ fun SearchScreen(nav: NavHostController, initialQuery: String) {
                 )
                 else -> MangaGrid(
                     mangas = list,
-                    onOpen = { m -> nav.navigate("detail/${m.source}/${m.id}") },
+                    onOpen = { m -> nav.navigate("detail/${m.source}/${routeArg(m.id)}") },
                 )
             }
         }

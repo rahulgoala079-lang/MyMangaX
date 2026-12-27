@@ -1,5 +1,6 @@
 package com.mangadost.app.ui.screens
 
+import com.mangadost.app.routeArg
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.widget.Toast
@@ -267,7 +268,7 @@ fun ReaderScreen(
     val nextChapter = if (chapterIndex >= 0 && chapterIndex + 1 < chapters.size) chapters[chapterIndex + 1] else null
 
     val openChapter: (Chapter) -> Unit = { c ->
-        nav.navigate("reader/$source/$mangaId/${c.id}") {
+        nav.navigate("reader/$source/${routeArg(mangaId)}/${routeArg(c.id)}") {
             popUpTo("reader/$source/$mangaId/$chapterId") { inclusive = true }
         }
     }
@@ -548,7 +549,7 @@ fun ReaderScreen(
                                 chapters = chapters,
                                 onPick = { id ->
                                     showChapters = false
-                                    nav.navigate("reader/$source/$mangaId/$id") {
+                                    nav.navigate("reader/$source/${routeArg(mangaId)}/${routeArg(id)}") {
                                         popUpTo("reader/$source/$mangaId/$chapterId") { inclusive = true }
                                     }
                                 },
