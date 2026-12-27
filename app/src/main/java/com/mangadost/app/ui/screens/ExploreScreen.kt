@@ -100,6 +100,13 @@ fun ExploreScreen(nav: NavHostController) {
                                         },
                                     )
                                 }
+                                DropdownMenuItem(
+                                    text = { Text("All sources (Kotatsu parsers)…") },
+                                    onClick = {
+                                        sourceMenu = false
+                                        nav.navigate("sources")
+                                    },
+                                )
                             }
                         }
                     },

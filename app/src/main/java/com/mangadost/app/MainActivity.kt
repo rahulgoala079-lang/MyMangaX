@@ -20,6 +20,7 @@ import com.mangadost.app.ui.screens.LocalScreen
 import com.mangadost.app.ui.screens.ReaderScreen
 import com.mangadost.app.ui.screens.SearchScreen
 import com.mangadost.app.ui.screens.SettingsScreen
+import com.mangadost.app.ui.screens.SourcesScreen
 import com.mangadost.app.ui.screens.UpdatesScreen
 import com.mangadost.app.ui.theme.MangaDostTheme
 import com.mangadost.app.ui.theme.ThemeState
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
         Downloads.load(applicationContext)
         History.load(applicationContext)
         ReadLater.load(applicationContext)
+        KotatsuSources.load(applicationContext)
         ThemeState.mode = Prefs.theme(applicationContext)
         setContent { MangaDostTheme { MangaDostApp() } }
     }
@@ -46,6 +48,7 @@ fun MangaDostApp() {
         composable("history") { HistoryScreen(nav) }
         composable("settings") { SettingsScreen(nav) }
         composable("updates") { UpdatesScreen(nav) }
+        composable("sources") { SourcesScreen(nav) }
         composable("local") { LocalScreen(nav) }
         composable("bookmarks") { BookmarksScreen(nav) }
         composable("downloads") { DownloadsScreen(nav) }

@@ -41,15 +41,24 @@ object Sources {
     const val ATSU = "atsu"
     const val OMEGA = "omega"
 
-    val labels = listOf(
+    val builtinLabels = listOf(
         MANGADEX to "MangaDex",
         ATSU to "Atsu",
         OMEGA to "Omega",
     )
 
-    fun label(id: String): String = when (id) {
-        ALL -> "All sources"
-        else -> labels.firstOrNull { it.first == id }?.second ?: id
+    /** Built-in sources + pinned kotatsu-parsers sources. */
+    val labels: List<Pair<String, String>>
+        get() = builtinLabels + KotatsuSources.pinned.map { ktSourceId(it) to KotatsuSources.label(it) }
+
+    fun ktSourceId(enumName: String): String = "kt:$enumName"
+
+    fun isKotatsu(id: String): Boolean = id.startsWith("kt:")
+
+    fun label(id: String): String = when {
+        id == ALL -> "All sources"
+        isKotatsu(id) -> KotatsuSources.label(id.removePrefix("kt:"))
+        else -> builtinLabels.firstOrNull { it.first == id }?.second ?: id
     }
 
     /** Genre + status chips offered on the Explore screen. */
@@ -610,9 +619,10 @@ object MangaApi {
         val lists = Sources.labels.map { (id, _) ->
             async {
                 try {
-                    when (id) {
-                        Sources.ATSU -> atsuBrowse(sort, limit, genre, status)
-                        Sources.OMEGA -> omegaBrowse(sort, limit, genre, status)
+                    when {
+                        id == Sources.ATSU -> atsuBrowse(sort, limit, genre, status)
+                        id == Sources.OMEGA -> omegaBrowse(sort, limit, genre, status)
+                        Sources.isKotatsu(id) -> KotatsuBridge.browse(id, sort, limit, genre, status)
                         else -> dexBrowse(sort, limit, genre, status)
                     }
                 } catch (e: Exception) {
@@ -627,9 +637,10 @@ object MangaApi {
         val lists = Sources.labels.map { (id, _) ->
             async {
                 try {
-                    when (id) {
-                        Sources.ATSU -> atsuSearch(query, limit)
-                        Sources.OMEGA -> omegaSearch(query, limit)
+                    when {
+                        id == Sources.ATSU -> atsuSearch(query, limit)
+                        id == Sources.OMEGA -> omegaSearch(query, limit)
+                        Sources.isKotatsu(id) -> KotatsuBridge.search(id, query)
                         else -> dexSearch(query, limit)
                     }
                 } catch (e: Exception) {
@@ -640,41 +651,47 @@ object MangaApi {
         interleave(lists)
     }
 
-    suspend fun browse(source: String, sort: String, limit: Int = 24, genre: String? = null, status: String? = null): List<Manga> = when (source) {
-        Sources.ALL -> browseAll(sort, limit, genre, status)
-        Sources.ATSU -> atsuBrowse(sort, limit, genre, status)
-        Sources.OMEGA -> omegaBrowse(sort, limit, genre, status)
+    suspend fun browse(source: String, sort: String, limit: Int = 24, genre: String? = null, status: String? = null): List<Manga> = when {
+        source == Sources.ALL -> browseAll(sort, limit, genre, status)
+        source == Sources.ATSU -> atsuBrowse(sort, limit, genre, status)
+        source == Sources.OMEGA -> omegaBrowse(sort, limit, genre, status)
+        Sources.isKotatsu(source) -> KotatsuBridge.browse(source, sort, limit, genre, status)
         else -> dexBrowse(sort, limit, genre, status)
     }
 
-    suspend fun search(source: String, query: String): List<Manga> = when (source) {
-        Sources.ALL -> searchAll(query)
-        Sources.ATSU -> atsuSearch(query, 24)
-        Sources.OMEGA -> omegaSearch(query, 24)
+    suspend fun search(source: String, query: String): List<Manga> = when {
+        source == Sources.ALL -> searchAll(query)
+        source == Sources.ATSU -> atsuSearch(query, 24)
+        source == Sources.OMEGA -> omegaSearch(query, 24)
+        Sources.isKotatsu(source) -> KotatsuBridge.search(source, query)
         else -> dexSearch(query)
     }
 
-    suspend fun manga(source: String, id: String): Manga = when (source) {
-        Sources.ATSU -> atsuManga(id)
-        Sources.OMEGA -> omegaManga(id)
+    suspend fun manga(source: String, id: String): Manga = when {
+        source == Sources.ATSU -> atsuManga(id)
+        source == Sources.OMEGA -> omegaManga(id)
+        Sources.isKotatsu(source) -> KotatsuBridge.manga(source, id)
         else -> dexManga(id)
     }
 
-    suspend fun chapters(source: String, mangaId: String): List<Chapter> = when (source) {
-        Sources.ATSU -> atsuChapters(mangaId)
-        Sources.OMEGA -> omegaChapters(mangaId)
+    suspend fun chapters(source: String, mangaId: String): List<Chapter> = when {
+        source == Sources.ATSU -> atsuChapters(mangaId)
+        source == Sources.OMEGA -> omegaChapters(mangaId)
+        Sources.isKotatsu(source) -> KotatsuBridge.chapters(source, mangaId)
         else -> dexChapters(mangaId)
     }
 
-    suspend fun chapter(source: String, id: String): Chapter = when (source) {
-        Sources.ATSU -> atsuChapter(id)
-        Sources.OMEGA -> omegaChapter(id)
+    suspend fun chapter(source: String, id: String): Chapter = when {
+        source == Sources.ATSU -> atsuChapter(id)
+        source == Sources.OMEGA -> omegaChapter(id)
+        Sources.isKotatsu(source) -> KotatsuBridge.chapter(source, id)
         else -> dexChapter(id)
     }
 
-    suspend fun pages(source: String, chapterId: String): ChapterPages = when (source) {
-        Sources.ATSU -> atsuPages(chapterId)
-        Sources.OMEGA -> omegaPages(chapterId)
+    suspend fun pages(source: String, chapterId: String): ChapterPages = when {
+        source == Sources.ATSU -> atsuPages(chapterId)
+        source == Sources.OMEGA -> omegaPages(chapterId)
+        Sources.isKotatsu(source) -> KotatsuBridge.pages(source, chapterId)
         else -> dexPages(chapterId)
     }
 
@@ -684,6 +701,8 @@ object MangaApi {
                 atsuRating(id)
             } else if (source == Sources.OMEGA) {
                 omegaRating(id)
+            } else if (Sources.isKotatsu(source)) {
+                KotatsuBridge.rating(source, id)
             } else {
                 val j = getJson("$DEX/statistics/manga/$id")
                 val st = j.optJSONObject("statistics")?.optJSONObject(id)

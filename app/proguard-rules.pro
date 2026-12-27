@@ -13,3 +13,11 @@
 
 # Coil
 -dontwarn coil.**
+
+
+# kotatsu-parsers + jsoup (release minify)
+-keep class org.koitharu.kotatsu.parsers.** { *; }
+-keep class org.jsoup.** { *; }
+-dontwarn org.jsoup.**
+-dontwarn org.koitharu.kotatsu.parsers.**
+-dontwarn org.json.**

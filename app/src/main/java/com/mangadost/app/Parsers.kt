@@ -1,0 +1,257 @@
+package com.mangadost.app
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.runtime.mutableStateListOf
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import org.json.JSONArray
+import org.koitharu.kotatsu.parsers.MangaLoaderContext
+import org.koitharu.kotatsu.parsers.MangaParser
+import org.koitharu.kotatsu.parsers.config.ConfigKey
+import org.koitharu.kotatsu.parsers.config.MangaSourceConfig
+import org.koitharu.kotatsu.parsers.model.MangaListFilter
+import org.koitharu.kotatsu.parsers.model.MangaParserSource
+import org.koitharu.kotatsu.parsers.model.MangaSource
+import org.koitharu.kotatsu.parsers.model.MangaState
+import org.koitharu.kotatsu.parsers.model.SortOrder
+import org.koitharu.kotatsu.parsers.model.Manga as KtManga
+import org.koitharu.kotatsu.parsers.model.MangaChapter as KtChapter
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+private class SimpleCookieJar : CookieJar {
+    private val store = HashMap<String, List<Cookie>>()
+
+    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        if (cookies.isNotEmpty()) store[url.host] = cookies
+    }
+
+    override fun loadForRequest(url: HttpUrl): List<Cookie> = store[url.host].orEmpty()
+}
+
+private object DefaultSourceConfig : MangaSourceConfig {
+    private val values = HashMap<String, Any>()
+
+    override fun <T> get(key: ConfigKey<T>): T {
+        val v = values[key.key]
+        if (v != null) {
+            @Suppress("UNCHECKED_CAST")
+            return v as T
+        }
+        return key.defaultValue
+    }
+}
+
+/** App side implementation of kotatsu-parsers MangaLoaderContext (shared OkHttp client + cookie jar). */
+class AppMangaLoaderContext : MangaLoaderContext() {
+    private val jar = SimpleCookieJar()
+
+    override val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .cookieJar(jar)
+        .build()
+
+    override val cookieJar: CookieJar = jar
+
+    @Deprecated("Provide a base url")
+    override suspend fun evaluateJs(script: String): String? = null
+
+    override suspend fun evaluateJs(baseUrl: String, script: String): String? = null
+
+    override fun getConfig(source: MangaSource): MangaSourceConfig = DefaultSourceConfig
+
+    override fun getDefaultUserAgent(): String =
+        "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+
+    override fun redrawImageResponse(response: Response, redraw: (image: Bitmap) -> Bitmap): Response = response
+
+    override fun createBitmap(width: Int, height: Int): Bitmap =
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+}
+
+/** Directory of all kotatsu-parsers sources + pinned list (pinned sources appear in the app source switcher). */
+object KotatsuSources {
+    val pinned = mutableStateListOf<String>()
+    private var loaded = false
+
+    fun load(ctx: Context) {
+        if (loaded) return
+        loaded = true
+        pinned.clear()
+        val raw = ctx.getSharedPreferences("kotatsu_sources", Context.MODE_PRIVATE).getString("pinned", "[]") ?: "[]"
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) pinned.add(arr.getString(i))
+        } catch (e: Exception) {
+            pinned.clear()
+        }
+    }
+
+    fun all(): List<MangaParserSource> = MangaParserSource.entries.toList()
+
+    fun byName(name: String): MangaParserSource? = MangaParserSource.entries.firstOrNull { it.name == name }
+
+    fun label(name: String): String = byName(name)?.title ?: name
+
+    fun isPinned(name: String): Boolean = pinned.contains(name)
+
+    fun togglePin(ctx: Context, name: String) {
+        if (pinned.contains(name)) pinned.remove(name) else pinned.add(name)
+        val arr = JSONArray()
+        for (x in pinned) arr.put(x)
+        ctx.getSharedPreferences("kotatsu_sources", Context.MODE_PRIVATE).edit().putString("pinned", arr.toString()).apply()
+    }
+}
+
+/** Bridge between kotatsu-parsers models/parsers and the app's own Manga/Chapter/ChapterPages models. */
+object KotatsuBridge {
+    private val context = AppMangaLoaderContext()
+    private val parsers = HashMap<String, MangaParser>()
+
+    private fun sourceOf(sourceId: String): MangaParserSource =
+        KotatsuSources.byName(sourceId.removePrefix("kt:"))
+            ?: throw RuntimeException("Unknown source: $sourceId")
+
+    private fun parserOf(sourceId: String): MangaParser {
+        val src = sourceOf(sourceId)
+        return parsers.getOrPut(src.name) { context.newParserInstance(src) }
+    }
+
+    private fun statusOf(state: MangaState?): String = when (state) {
+        MangaState.ONGOING -> "ongoing"
+        MangaState.FINISHED -> "completed"
+        MangaState.PAUSED -> "hiatus"
+        MangaState.ABANDONED -> "cancelled"
+        else -> ""
+    }
+
+    private fun numStr(f: Float): String =
+        if (f == f.toInt().toFloat()) f.toInt().toString() else f.toString()
+
+    private fun isoDate(millis: Long): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(millis))
+
+    private fun toManga(m: KtManga, sourceId: String): Manga = Manga(
+        id = URLEncoder.encode(m.url, "UTF-8"),
+        title = m.title.ifBlank { "Untitled" },
+        coverUrl = m.coverUrl ?: m.largeCoverUrl,
+        description = m.description.orEmpty(),
+        year = null,
+        status = statusOf(m.state),
+        source = sourceId,
+        authors = m.authors.joinToString(", "),
+        chapters = m.chapters?.size,
+    )
+
+    private fun buildManga(p: MangaParser, url: String): KtManga = KtManga(
+        id = 0L,
+        title = "",
+        altTitles = emptySet(),
+        url = url,
+        publicUrl = url,
+        rating = 0f,
+        contentRating = null,
+        coverUrl = null,
+        tags = emptySet(),
+        state = null,
+        authors = emptySet(),
+        source = p.source,
+    )
+
+    private fun toChapter(c: KtChapter, mangaIdEncoded: String): Chapter = Chapter(
+        id = mangaIdEncoded + "|" + URLEncoder.encode(c.url, "UTF-8"),
+        title = c.title.orEmpty(),
+        chapter = numStr(c.number),
+        volume = if (c.volume > 0) c.volume.toString() else "",
+        pages = 0,
+        publishAt = if (c.uploadDate > 0) isoDate(c.uploadDate) else "",
+    )
+
+    private fun decode(s: String): String = try {
+        URLDecoder.decode(s, "UTF-8")
+    } catch (e: Exception) {
+        s
+    }
+
+    suspend fun browse(sourceId: String, sort: String, limit: Int, genre: String?, status: String?): List<Manga> {
+        val p = parserOf(sourceId)
+        val orders = p.availableSortOrders
+        val order = when {
+            sort == "latest" && orders.contains(SortOrder.UPDATED) -> SortOrder.UPDATED
+            orders.contains(SortOrder.POPULARITY) -> SortOrder.POPULARITY
+            orders.isNotEmpty() -> orders.first()
+            else -> SortOrder.POPULARITY
+        }
+        val states = if (status == "completed") setOf(MangaState.FINISHED) else emptySet()
+        val filter = MangaListFilter(states = states)
+        return p.getList(offset = 0, order = order, filter = filter).map { toManga(it, sourceId) }
+    }
+
+    suspend fun search(sourceId: String, query: String): List<Manga> {
+        val p = parserOf(sourceId)
+        val orders = p.availableSortOrders
+        val order = when {
+            orders.contains(SortOrder.RELEVANCE) -> SortOrder.RELEVANCE
+            orders.isNotEmpty() -> orders.first()
+            else -> SortOrder.POPULARITY
+        }
+        return p.getList(offset = 0, order = order, filter = MangaListFilter(query = query))
+            .map { toManga(it, sourceId) }
+    }
+
+    suspend fun manga(sourceId: String, id: String): Manga {
+        val p = parserOf(sourceId)
+        val full = p.getDetails(buildManga(p, decode(id)))
+        return toManga(full, sourceId)
+    }
+
+    suspend fun chapters(sourceId: String, mangaId: String): List<Chapter> {
+        val p = parserOf(sourceId)
+        val full = p.getDetails(buildManga(p, decode(mangaId)))
+        val list = full.chapters ?: emptyList()
+        return list.map { toChapter(it, mangaId) }
+    }
+
+    private suspend fun findChapter(p: MangaParser, chapterId: String): Pair<Chapter, KtChapter>? {
+        val parts = chapterId.split("|")
+        val mangaUrl = decode(parts[0])
+        val chapterUrl = decode(parts.getOrElse(1) { parts[0] })
+        val full = p.getDetails(buildManga(p, mangaUrl))
+        val c = full.chapters?.firstOrNull { it.url == chapterUrl } ?: return null
+        return toChapter(c, parts[0]) to c
+    }
+
+    suspend fun chapter(sourceId: String, id: String): Chapter {
+        val p = parserOf(sourceId)
+        val found = findChapter(p, id)
+        return found?.first ?: Chapter(id = id, title = "", chapter = "", volume = "", pages = 0)
+    }
+
+    suspend fun pages(sourceId: String, chapterId: String): ChapterPages {
+        val p = parserOf(sourceId)
+        val found = findChapter(p, chapterId) ?: throw RuntimeException("Chapter not found")
+        val pages = p.getPages(found.second)
+        val urls = ArrayList<String>()
+        for (pg in pages) urls.add(p.getPageUrl(pg))
+        return ChapterPages(urls)
+    }
+
+    suspend fun rating(sourceId: String, id: String): Double? {
+        return try {
+            val p = parserOf(sourceId)
+            val full = p.getDetails(buildManga(p, decode(id)))
+            if (full.rating > 0f) full.rating * 2.0 else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
