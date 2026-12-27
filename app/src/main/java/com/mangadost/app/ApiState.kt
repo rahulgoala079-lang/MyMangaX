@@ -6,6 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class ApiResult<T>(
     val data: T? = null,
@@ -20,8 +24,19 @@ fun <T> rememberApi(key: Any?, load: suspend () -> T): ApiResult<T> {
     LaunchedEffect(key) {
         result = ApiResult(loading = true)
         result = try {
-            ApiResult(data = load())
-        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Every source / parser / network call runs on IO with a hard 15s guard so the UI never freezes.
+            val holder = arrayOfNulls<Any>(1)
+            val completed = withTimeoutOrNull(15_000L) {
+                withContext(Dispatchers.IO) { holder[0] = load() }
+                true
+            } ?: false
+            if (completed) {
+                @Suppress("UNCHECKED_CAST")
+                ApiResult(data = holder[0] as T)
+            } else {
+                ApiResult(error = "Timed out after 15s. Check your connection and retry.")
+            }
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             ApiResult(error = e.message ?: "Network error")

@@ -371,7 +371,11 @@ fun ReaderScreen(
                                     }
                                 }
                             }
-                            VerticalPager(state = vPager, modifier = Modifier.fillMaxSize()) { index ->
+                            VerticalPager(
+                                state = vPager,
+                                modifier = Modifier.fillMaxSize(),
+                                beyondViewportPageCount = 1,
+                            ) { index ->
                                 ZoomablePage(url = pageUrl(index), filter = filter, onTap = toggleBars)
                             }
                         }
@@ -389,6 +393,7 @@ fun ReaderScreen(
                                 state = pager,
                                 reverseLayout = rtl,
                                 modifier = Modifier.fillMaxSize(),
+                                beyondViewportPageCount = 1,
                             ) { index ->
                                 if (spread) {
                                     val first = index * 2
@@ -790,6 +795,7 @@ fun LocalReaderScreen(nav: NavHostController, index: Int) {
         } else {
             val pager = rememberPagerState(pageCount = { pages.size })
             HorizontalPager(
+                beyondViewportPageCount = 1,
                 state = pager,
                 modifier = Modifier
                     .fillMaxSize()
