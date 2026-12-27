@@ -1,6 +1,9 @@
 package com.mangadost.app
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -31,6 +34,7 @@ data class Chapter(
 data class ChapterPages(val urls: List<String>)
 
 object Sources {
+    const val ALL = "all"
     const val MANGADEX = "mangadex"
     const val ATSU = "atsu"
 
@@ -358,11 +362,54 @@ object MangaApi {
 
     // ---------- Dispatcher ----------
 
-    suspend fun browse(source: String, sort: String, limit: Int = 24): List<Manga> =
-        if (source == Sources.ATSU) atsuBrowse(sort, limit) else dexBrowse(sort, limit)
+    private fun interleave(lists: List<List<Manga>>): List<Manga> {
+        val out = ArrayList<Manga>()
+        val max = lists.maxOfOrNull { it.size } ?: 0
+        for (i in 0 until max) {
+            for (l in lists) {
+                if (i < l.size) out.add(l[i])
+            }
+        }
+        return out
+    }
 
-    suspend fun search(source: String, query: String): List<Manga> =
-        if (source == Sources.ATSU) atsuSearch(query) else dexSearch(query)
+    suspend fun browseAll(sort: String, limit: Int = 24): List<Manga> = coroutineScope {
+        val lists = Sources.labels.map { (id, _) ->
+            async {
+                try {
+                    if (id == Sources.ATSU) atsuBrowse(sort, limit) else dexBrowse(sort, limit)
+                } catch (e: Exception) {
+                    emptyList<Manga>()
+                }
+            }
+        }.awaitAll()
+        interleave(lists)
+    }
+
+    suspend fun searchAll(query: String, limit: Int = 24): List<Manga> = coroutineScope {
+        val lists = Sources.labels.map { (id, _) ->
+            async {
+                try {
+                    if (id == Sources.ATSU) atsuSearch(query, limit) else dexSearch(query, limit)
+                } catch (e: Exception) {
+                    emptyList<Manga>()
+                }
+            }
+        }.awaitAll()
+        interleave(lists)
+    }
+
+    suspend fun browse(source: String, sort: String, limit: Int = 24): List<Manga> = when (source) {
+        Sources.ALL -> browseAll(sort, limit)
+        Sources.ATSU -> atsuBrowse(sort, limit)
+        else -> dexBrowse(sort, limit)
+    }
+
+    suspend fun search(source: String, query: String): List<Manga> = when (source) {
+        Sources.ALL -> searchAll(query)
+        Sources.ATSU -> atsuSearch(query)
+        else -> dexSearch(query)
+    }
 
     suspend fun manga(source: String, id: String): Manga =
         if (source == Sources.ATSU) atsuManga(id) else dexManga(id)

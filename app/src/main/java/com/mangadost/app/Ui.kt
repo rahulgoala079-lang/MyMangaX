@@ -74,8 +74,11 @@ fun MangaRow(manga: Manga, onClick: () -> Unit) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val meta = listOfNotNull(manga.year?.toString(), manga.status.takeIf { it.isNotBlank() })
-                .joinToString(" - ")
+            val meta = listOfNotNull(
+                Sources.label(manga.source),
+                manga.year?.toString(),
+                manga.status.takeIf { it.isNotBlank() },
+            ).joinToString(" - ")
             if (meta.isNotBlank()) {
                 Text(text = meta, style = MaterialTheme.typography.bodySmall)
             }

@@ -79,6 +79,11 @@ fun SourceChips(source: String, onSelect: (String) -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        FilterChip(
+            selected = source == Sources.ALL,
+            onClick = { onSelect(Sources.ALL) },
+            label = { Text("All sources") },
+        )
         Sources.labels.forEach { (id, label) ->
             FilterChip(
                 selected = source == id,
@@ -236,7 +241,7 @@ fun ExploreScreen(nav: NavHostController) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Manga sources", style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = { nav.navigate("catalog/${Prefs.source(ctx)}") }) { Text("Catalog") }
+                TextButton(onClick = { nav.navigate("catalog/${Sources.ALL}") }) { Text("Catalog") }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Sources.labels.forEach { (id, label) ->
