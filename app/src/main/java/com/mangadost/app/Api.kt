@@ -39,10 +39,12 @@ object Sources {
     const val ALL = "all"
     const val MANGADEX = "mangadex"
     const val ATSU = "atsu"
+    const val OMEGA = "omega"
 
     val labels = listOf(
         MANGADEX to "MangaDex",
         ATSU to "Atsu",
+        OMEGA to "Omega",
     )
 
     fun label(id: String): String = when (id) {
@@ -73,6 +75,7 @@ object MangaApi {
     private const val DEX = "https://api.mangadex.org"
     private const val DEX_UPLOADS = "https://uploads.mangadex.org"
     private const val ATSU = "https://atsu.moe"
+    private const val OMEGA = "https://omegaapi.vercel.app/api/v1"
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -465,6 +468,131 @@ object MangaApi {
         }
     }
 
+    // ---------- Omega (omegaapi.vercel.app) ----------
+
+    private fun omegaStatus(s: String): String = when (s.lowercase()) {
+        "ongoing" -> "ongoing"
+        "completed" -> "completed"
+        "hiatus" -> "hiatus"
+        "cancelled", "canceled" -> "cancelled"
+        else -> ""
+    }
+
+    private fun omegaParse(o: JSONObject): Manga {
+        val slug = o.str("slug")
+        val cover = o.str("cover").ifBlank { o.str("thumbnail") }
+        return Manga(
+            id = slug,
+            title = o.str("title").ifBlank { "Untitled" },
+            coverUrl = cover.ifBlank { null },
+            description = o.str("description"),
+            year = o.str("releaseYear").toIntOrNull(),
+            status = omegaStatus(o.str("status")),
+            source = Sources.OMEGA,
+            authors = o.str("author"),
+            chapters = if (o.isNull("chaptersCount")) null else o.optInt("chaptersCount"),
+        )
+    }
+
+    private fun omegaList(j: JSONObject): List<Manga> {
+        val arr = j.optJSONArray("data") ?: JSONArray()
+        val out = ArrayList<Manga>()
+        for (i in 0 until arr.length()) out.add(omegaParse(arr.getJSONObject(i)))
+        return out
+    }
+
+    private suspend fun omegaBrowse(sort: String, limit: Int, genre: String?, status: String?): List<Manga> {
+        val params = ArrayList<String>()
+        params.add("perPage=$limit")
+        params.add("page=1")
+        when {
+            status == "completed" -> params.add("status=completed")
+            sort == "latest" -> params.add("sort=updated")
+            else -> params.add("sort=views")
+        }
+        return omegaList(getJson("$OMEGA/series?" + params.joinToString("&")))
+    }
+
+    private suspend fun omegaSearch(query: String, limit: Int): List<Manga> {
+        val q = URLEncoder.encode(query, "UTF-8")
+        return omegaList(getJson("$OMEGA/series?q=$q&perPage=$limit"))
+    }
+
+    private suspend fun omegaManga(slug: String): Manga {
+        val d = getJson("$OMEGA/series/$slug").optJSONObject("data")
+            ?: return Manga(id = slug, title = "Untitled", coverUrl = null, source = Sources.OMEGA)
+        return omegaParse(d)
+    }
+
+    private suspend fun omegaChapters(slug: String): List<Chapter> {
+        val out = ArrayList<Chapter>()
+        for (page in 1..5) {
+            val j = getJson("$OMEGA/series/$slug/chapters?perPage=100&page=$page")
+            val arr = j.optJSONArray("data") ?: JSONArray()
+            if (arr.length() == 0) break
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val name = o.str("name")
+                val num = name.removePrefix("Chapter ").trim()
+                out.add(
+                    Chapter(
+                        id = "$slug:${o.str("slug")}",
+                        title = o.str("title"),
+                        chapter = if (num == name) "" else num,
+                        volume = "",
+                        pages = 0,
+                        publishAt = o.str("createdAt"),
+                    )
+                )
+            }
+            val hasNext = j.optJSONObject("pagination")?.optBoolean("hasNext", false) ?: false
+            if (!hasNext) break
+        }
+        out.sortBy { it.chapter.toDoubleOrNull() ?: 0.0 }
+        return out
+    }
+
+    private suspend fun omegaChapter(chapterId: String): Chapter {
+        val parts = chapterId.split(":")
+        val slug = parts[0]
+        val chSlug = parts.getOrElse(1) { parts[0] }
+        val d = getJson("$OMEGA/chapter/$slug/$chSlug").optJSONObject("data") ?: JSONObject()
+        val name = d.str("name")
+        val num = name.removePrefix("Chapter ").trim()
+        return Chapter(
+            id = chapterId,
+            title = d.str("title"),
+            chapter = if (num == name) "" else num,
+            volume = "",
+            pages = d.optJSONArray("images")?.length() ?: 0,
+            publishAt = d.str("createdAt"),
+        )
+    }
+
+    private suspend fun omegaPages(chapterId: String): ChapterPages {
+        val parts = chapterId.split(":")
+        val slug = parts[0]
+        val chSlug = parts.getOrElse(1) { parts[0] }
+        val d = getJson("$OMEGA/chapter/$slug/$chSlug").optJSONObject("data") ?: JSONObject()
+        val imgs = d.optJSONArray("images") ?: JSONArray()
+        val urls = ArrayList<String>()
+        for (i in 0 until imgs.length()) {
+            val u = imgs.optString(i)
+            if (u.isNotBlank()) urls.add(u)
+        }
+        return ChapterPages(urls)
+    }
+
+    private suspend fun omegaRating(slug: String): Double? {
+        return try {
+            val d = getJson("$OMEGA/series/$slug").optJSONObject("data")
+            val r = d?.optDouble("rating", -1.0) ?: -1.0
+            if (r > 0) r * 2 else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     // ---------- Dispatcher ----------
 
     private fun interleave(lists: List<List<Manga>>): List<Manga> {
@@ -482,7 +610,11 @@ object MangaApi {
         val lists = Sources.labels.map { (id, _) ->
             async {
                 try {
-                    if (id == Sources.ATSU) atsuBrowse(sort, limit, genre, status) else dexBrowse(sort, limit, genre, status)
+                    when (id) {
+                        Sources.ATSU -> atsuBrowse(sort, limit, genre, status)
+                        Sources.OMEGA -> omegaBrowse(sort, limit, genre, status)
+                        else -> dexBrowse(sort, limit, genre, status)
+                    }
                 } catch (e: Exception) {
                     emptyList<Manga>()
                 }
@@ -495,7 +627,11 @@ object MangaApi {
         val lists = Sources.labels.map { (id, _) ->
             async {
                 try {
-                    if (id == Sources.ATSU) atsuSearch(query, limit) else dexSearch(query, limit)
+                    when (id) {
+                        Sources.ATSU -> atsuSearch(query, limit)
+                        Sources.OMEGA -> omegaSearch(query, limit)
+                        else -> dexSearch(query, limit)
+                    }
                 } catch (e: Exception) {
                     emptyList<Manga>()
                 }
@@ -507,31 +643,47 @@ object MangaApi {
     suspend fun browse(source: String, sort: String, limit: Int = 24, genre: String? = null, status: String? = null): List<Manga> = when (source) {
         Sources.ALL -> browseAll(sort, limit, genre, status)
         Sources.ATSU -> atsuBrowse(sort, limit, genre, status)
+        Sources.OMEGA -> omegaBrowse(sort, limit, genre, status)
         else -> dexBrowse(sort, limit, genre, status)
     }
 
     suspend fun search(source: String, query: String): List<Manga> = when (source) {
         Sources.ALL -> searchAll(query)
-        Sources.ATSU -> atsuSearch(query)
+        Sources.ATSU -> atsuSearch(query, 24)
+        Sources.OMEGA -> omegaSearch(query, 24)
         else -> dexSearch(query)
     }
 
-    suspend fun manga(source: String, id: String): Manga =
-        if (source == Sources.ATSU) atsuManga(id) else dexManga(id)
+    suspend fun manga(source: String, id: String): Manga = when (source) {
+        Sources.ATSU -> atsuManga(id)
+        Sources.OMEGA -> omegaManga(id)
+        else -> dexManga(id)
+    }
 
-    suspend fun chapters(source: String, mangaId: String): List<Chapter> =
-        if (source == Sources.ATSU) atsuChapters(mangaId) else dexChapters(mangaId)
+    suspend fun chapters(source: String, mangaId: String): List<Chapter> = when (source) {
+        Sources.ATSU -> atsuChapters(mangaId)
+        Sources.OMEGA -> omegaChapters(mangaId)
+        else -> dexChapters(mangaId)
+    }
 
-    suspend fun chapter(source: String, id: String): Chapter =
-        if (source == Sources.ATSU) atsuChapter(id) else dexChapter(id)
+    suspend fun chapter(source: String, id: String): Chapter = when (source) {
+        Sources.ATSU -> atsuChapter(id)
+        Sources.OMEGA -> omegaChapter(id)
+        else -> dexChapter(id)
+    }
 
-    suspend fun pages(source: String, chapterId: String): ChapterPages =
-        if (source == Sources.ATSU) atsuPages(chapterId) else dexPages(chapterId)
+    suspend fun pages(source: String, chapterId: String): ChapterPages = when (source) {
+        Sources.ATSU -> atsuPages(chapterId)
+        Sources.OMEGA -> omegaPages(chapterId)
+        else -> dexPages(chapterId)
+    }
 
     suspend fun rating(source: String, id: String): Double? {
         return try {
             if (source == Sources.ATSU) {
                 atsuRating(id)
+            } else if (source == Sources.OMEGA) {
+                omegaRating(id)
             } else {
                 val j = getJson("$DEX/statistics/manga/$id")
                 val st = j.optJSONObject("statistics")?.optJSONObject(id)
