@@ -53,6 +53,19 @@ object Prefs {
     fun setColorCorrection(ctx: Context, value: Boolean) {
         sp(ctx).edit().putBoolean("color_correction", value).apply()
     }
+
+    // Generic preference accessors used by the Settings sub-screens.
+    fun bool(ctx: Context, key: String, def: Boolean = false): Boolean = sp(ctx).getBoolean(key, def)
+
+    fun setBool(ctx: Context, key: String, value: Boolean) {
+        sp(ctx).edit().putBoolean(key, value).apply()
+    }
+
+    fun str(ctx: Context, key: String, def: String = ""): String = sp(ctx).getString(key, def) ?: def
+
+    fun setStr(ctx: Context, key: String, value: String) {
+        sp(ctx).edit().putString(key, value).apply()
+    }
 }
 
 object Bookmarks {

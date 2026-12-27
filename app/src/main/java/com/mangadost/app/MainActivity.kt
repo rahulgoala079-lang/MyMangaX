@@ -21,6 +21,16 @@ import com.mangadost.app.ui.screens.ReaderScreen
 import com.mangadost.app.ui.screens.SearchScreen
 import com.mangadost.app.ui.screens.SettingsScreen
 import com.mangadost.app.ui.screens.SourcesScreen
+import com.mangadost.app.ui.screens.AppearanceSettingsScreen
+import com.mangadost.app.ui.screens.BackupSettingsScreen
+import com.mangadost.app.ui.screens.DebugSettingsScreen
+import com.mangadost.app.ui.screens.DownloadSettingsScreen
+import com.mangadost.app.ui.screens.MangaSourcesSettingsScreen
+import com.mangadost.app.ui.screens.ReaderSettingsScreen
+import com.mangadost.app.ui.screens.ServicesSettingsScreen
+import com.mangadost.app.ui.screens.StorageNetworkSettingsScreen
+import com.mangadost.app.ui.screens.UpdatesSettingsScreen
+import com.mangadost.app.ui.screens.AboutSettingsScreen
 import com.mangadost.app.ui.screens.UpdatesScreen
 import com.mangadost.app.ui.theme.MangaDostTheme
 import com.mangadost.app.ui.theme.ThemeState
@@ -49,6 +59,16 @@ fun MangaDostRoot() {
         composable("settings") { SettingsScreen(nav) }
         composable("updates") { UpdatesScreen(nav) }
         composable("sources") { SourcesScreen(nav) }
+        composable("settings/appearance") { AppearanceSettingsScreen(nav) }
+        composable("settings/sources") { MangaSourcesSettingsScreen(nav) }
+        composable("settings/reader") { ReaderSettingsScreen(nav) }
+        composable("settings/storage") { StorageNetworkSettingsScreen(nav) }
+        composable("settings/downloads") { DownloadSettingsScreen(nav) }
+        composable("settings/updates") { UpdatesSettingsScreen(nav) }
+        composable("settings/services") { ServicesSettingsScreen(nav) }
+        composable("settings/backup") { BackupSettingsScreen(nav) }
+        composable("settings/about") { AboutSettingsScreen(nav) }
+        composable("settings/debug") { DebugSettingsScreen(nav) }
         composable("local") { LocalScreen(nav) }
         composable("bookmarks") { BookmarksScreen(nav) }
         composable("downloads") { DownloadsScreen(nav) }
