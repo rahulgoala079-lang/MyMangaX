@@ -35,12 +35,12 @@ class MainActivity : ComponentActivity() {
         ReadLater.load(applicationContext)
         KotatsuSources.load(applicationContext)
         ThemeState.mode = Prefs.theme(applicationContext)
-        setContent { MangaDostTheme { MangaDostApp() } }
+        setContent { MangaDostTheme { MangaDostRoot() } }
     }
 }
 
 @Composable
-fun MangaDostApp() {
+fun MangaDostRoot() {
     val nav = rememberNavController()
     NavHost(navController = nav, startDestination = "explore") {
         composable("explore") { ExploreScreen(nav) }
