@@ -222,24 +222,33 @@ object MangaApi {
     }
 
     private suspend fun dexChapters(mangaId: String): List<Chapter> {
-        val url = "$DEX/manga/$mangaId/feed?translatedLanguage[]=en&order[chapter]=asc&limit=100"
+        val url = "$DEX/manga/$mangaId/feed?limit=100&translatedLanguage[]=en&order[chapter]=desc&includeFutureUpdates=0"
         val arr = getJson(url).optJSONArray("data") ?: JSONArray()
         val out = ArrayList<Chapter>()
         for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            val a = o.getJSONObject("attributes")
+            val o = arr.optJSONObject(i) ?: continue
+            val a = o.optJSONObject("attributes") ?: continue
+            // MangaDex returns null for title / chapter / volume / externalUrl very often - str() handles null.
+            val external = a.str("externalUrl")
+            val pages = a.optInt("pages", 0)
+            // External-only chapters (no pages on MangaDex) can't be read in the app - skip them.
+            if (external.isNotBlank() || pages <= 0) continue
+            val chapterId = o.optString("id", "")
+            if (chapterId.isBlank()) continue
             out.add(
                 Chapter(
-                    id = o.getString("id"),
+                    id = chapterId,
                     title = a.str("title"),
                     chapter = a.str("chapter"),
                     volume = a.str("volume"),
-                    pages = a.optInt("pages"),
+                    pages = pages,
                     publishAt = a.str("publishAt"),
                 )
             )
         }
-        return out
+        // The feed is requested newest-first; the UI expects oldest-first, so sort by chapter number.
+        val sorted = out.sortedBy { it.chapter.toDoubleOrNull() ?: Double.MAX_VALUE }
+        return sorted.distinctBy { it.id }
     }
 
     private suspend fun dexChapter(id: String): Chapter {

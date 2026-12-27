@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -240,7 +241,7 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    items(related, key = { it.source + ":" + it.id }) { r ->
+                                    itemsIndexed(related, key = { index, r -> "${r.source}:${r.id}_$index" }) { _, r ->
                                         MangaCard(
                                             manga = r,
                                             onClick = { nav.navigate("detail/${r.source}/${routeArg(r.id)}") },
@@ -279,7 +280,7 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
                                 )
                             }
                         } else {
-                            items(shown, key = { it.id }) { c ->
+                            itemsIndexed(shown, key = { index, ch -> "${ch.id}_$index" }) { _, c ->
                                 ChapterItem(
                                     chapter = c,
                                     read = readIds.contains(c.id),
