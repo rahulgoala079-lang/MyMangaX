@@ -50,9 +50,9 @@ fun WebtoonPage(url: String) {
             Modifier.fillMaxWidth().height(320.dp)
         },
         onSuccess = { s ->
-            val img = s.result.image
-            if (img.width > 0 && img.height > 0) {
-                ratio = img.width.toFloat() / img.height.toFloat()
+            val d = s.result.drawable
+            if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
+                ratio = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
             }
         },
     )
