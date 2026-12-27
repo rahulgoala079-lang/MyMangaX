@@ -1,7 +1,6 @@
 package com.mangadost.app
 
 import android.content.Context
-import android.graphics.Bitmap
 import androidx.compose.runtime.mutableStateListOf
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -11,6 +10,8 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaParser
+import org.koitharu.kotatsu.parsers.bitmap.Bitmap as KtBitmap
+import org.koitharu.kotatsu.parsers.bitmap.Rect as KtRect
 import org.koitharu.kotatsu.parsers.config.ConfigKey
 import org.koitharu.kotatsu.parsers.config.MangaSourceConfig
 import org.koitharu.kotatsu.parsers.model.MangaListFilter
@@ -72,10 +73,25 @@ class AppMangaLoaderContext : MangaLoaderContext() {
     override fun getDefaultUserAgent(): String =
         "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
-    override fun redrawImageResponse(response: Response, redraw: (image: Bitmap) -> Bitmap): Response = response
+    override fun redrawImageResponse(response: Response, redraw: (image: KtBitmap) -> KtBitmap): Response = response
 
-    override fun createBitmap(width: Int, height: Int): Bitmap =
-        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    override fun createBitmap(width: Int, height: Int): KtBitmap =
+        AndroidKtBitmap(android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888))
+}
+
+/** Wraps android.graphics.Bitmap behind the kotatsu-parsers Bitmap abstraction. */
+private class AndroidKtBitmap(val bmp: android.graphics.Bitmap) : KtBitmap {
+    override val width: Int get() = bmp.width
+
+    override val height: Int get() = bmp.height
+
+    override fun drawBitmap(sourceBitmap: KtBitmap, src: KtRect, dst: KtRect) {
+        val source = (sourceBitmap as? AndroidKtBitmap)?.bmp ?: return
+        val canvas = android.graphics.Canvas(bmp)
+        val srcRect = android.graphics.Rect(src.left, src.top, src.right, src.bottom)
+        val dstRect = android.graphics.Rect(dst.left, dst.top, dst.right, dst.bottom)
+        canvas.drawBitmap(source, srcRect, dstRect, null)
+    }
 }
 
 /** Directory of all kotatsu-parsers sources + pinned list (pinned sources appear in the app source switcher). */
