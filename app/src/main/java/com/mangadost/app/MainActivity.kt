@@ -3,16 +3,26 @@ package com.mangadost.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.mangadost.app.ui.screens.BookmarksScreen
+import com.mangadost.app.ui.screens.DetailScreen
+import com.mangadost.app.ui.screens.DownloadsScreen
+import com.mangadost.app.ui.screens.ExploreScreen
+import com.mangadost.app.ui.screens.HistoryScreen
+import com.mangadost.app.ui.screens.LibraryScreen
+import com.mangadost.app.ui.screens.LocalReaderScreen
+import com.mangadost.app.ui.screens.LocalScreen
+import com.mangadost.app.ui.screens.ReaderScreen
+import com.mangadost.app.ui.screens.SearchScreen
+import com.mangadost.app.ui.screens.SettingsScreen
+import com.mangadost.app.ui.screens.UpdatesScreen
+import com.mangadost.app.ui.theme.MangaDostTheme
+import com.mangadost.app.ui.theme.ThemeState
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -22,34 +32,29 @@ class MainActivity : ComponentActivity() {
         Downloads.load(applicationContext)
         History.load(applicationContext)
         ReadLater.load(applicationContext)
+        ThemeState.mode = Prefs.theme(applicationContext)
         setContent { MangaDostTheme { MangaDostApp() } }
     }
 }
 
 @Composable
-fun MangaDostTheme(content: @Composable () -> Unit) {
-    val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
-    MaterialTheme(colorScheme = colors, content = content)
-}
-
-@Composable
 fun MangaDostApp() {
     val nav = rememberNavController()
-    NavHost(navController = nav, startDestination = "history") {
-        composable("history") { HistoryScreen(nav) }
-        composable("favourites") { FavouritesScreen(nav) }
+    NavHost(navController = nav, startDestination = "explore") {
         composable("explore") { ExploreScreen(nav) }
-        composable("feed") { FeedScreen(nav) }
-        composable("catalog/{source}") { entry ->
-            CatalogScreen(nav, entry.arguments?.getString("source").orEmpty())
-        }
+        composable("library") { LibraryScreen(nav) }
+        composable("history") { HistoryScreen(nav) }
+        composable("settings") { SettingsScreen(nav) }
+        composable("updates") { UpdatesScreen(nav) }
+        composable("local") { LocalScreen(nav) }
+        composable("bookmarks") { BookmarksScreen(nav) }
+        composable("downloads") { DownloadsScreen(nav) }
         composable(
             route = "search?q={q}",
             arguments = listOf(navArgument("q") { defaultValue = "" }),
         ) { entry ->
             SearchScreen(nav, entry.arguments?.getString("q").orEmpty())
         }
-        composable("local") { LocalScreen(nav) }
         composable("detail/{source}/{id}") { entry ->
             DetailScreen(
                 nav = nav,
@@ -57,9 +62,6 @@ fun MangaDostApp() {
                 id = entry.arguments?.getString("id").orEmpty(),
             )
         }
-        composable("bookmarks") { BookmarksScreen(nav) }
-        composable("downloads") { DownloadsScreen(nav) }
-        composable("settings") { SettingsScreen(nav) }
         composable(
             route = "reader/{source}/{mangaId}/{chapterId}?page={page}",
             arguments = listOf(

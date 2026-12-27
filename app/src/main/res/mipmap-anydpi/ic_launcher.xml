@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Legacy launcher icon (API 24-25): charcoal rounded tile with the open manga book and crimson bookmark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0F1115"
+        android:pathData="M22,6 L86,6 Q102,6 102,22 L102,86 Q102,102 86,102 L22,102 Q6,102 6,86 L6,22 Q6,6 22,6 Z" />
+    <path
+        android:fillColor="#181B22"
+        android:pathData="M54,54m-40,0a40,40 0,1 1,80 0a40,40 0,1 1,-80 0" />
+    <path
+        android:fillColor="#F1F3F5"
+        android:pathData="M25,35 L52,41 L52,79 L25,73 Z" />
+    <path
+        android:fillColor="#E4E7EB"
+        android:pathData="M56,41 L83,35 L83,73 L56,79 Z" />
+    <path
+        android:fillColor="#0F1115"
+        android:pathData="M52,41 L56,41 L56,79 L52,79 Z" />
+    <path
+        android:fillColor="#9AA0A6"
+        android:pathData="M30,45 L47,48.7 L47,51.4 L30,47.7 Z" />
+    <path
+        android:fillColor="#9AA0A6"
+        android:pathData="M30,53 L47,56.7 L47,59.4 L30,55.7 Z" />
+    <path
+        android:fillColor="#9AA0A6"
+        android:pathData="M30,61 L43,63.9 L43,66.6 L30,63.7 Z" />
+    <path
+        android:fillColor="#9AA0A6"
+        android:pathData="M61,47.7 L78,44 L78,46.7 L61,50.4 Z" />
+    <path
+        android:fillColor="#9AA0A6"
+        android:pathData="M61,55.7 L78,52 L78,54.7 L61,58.4 Z" />
+    <path
+        android:fillColor="#E63946"
+        android:pathData="M66,42.4 L74,40.6 L74,63 L70,58 L66,64.8 Z" />
+    <path
+        android:fillColor="#E63946"
+        android:pathData="M25,35 L52,41 L52,44 L25,38 Z" />
+    <path
+        android:fillColor="#E63946"
+        android:pathData="M56,41 L83,35 L83,38 L56,44 Z" />
+</vector>

@@ -1,0 +1,223 @@
+package com.mangadost.app.ui.screens
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import com.mangadost.app.CatalogFilter
+import com.mangadost.app.Manga
+import com.mangadost.app.MangaApi
+import com.mangadost.app.Prefs
+import com.mangadost.app.Sources
+import com.mangadost.app.rememberApi
+import com.mangadost.app.ui.components.EmptyState
+import com.mangadost.app.ui.components.ErrorState
+import com.mangadost.app.ui.components.FilterChipRow
+import com.mangadost.app.ui.components.LoadingGrid
+import com.mangadost.app.ui.components.MangaDostBottomBar
+import com.mangadost.app.ui.components.MangaGrid
+import com.mangadost.app.ui.components.SearchPill
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExploreScreen(nav: NavHostController) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var source by remember { mutableStateOf(Prefs.source(ctx)) }
+    var sort by remember { mutableStateOf("popular") }
+    var filter by remember { mutableStateOf(CatalogFilter.ALL) }
+    var attempt by remember { mutableStateOf(0) }
+    var sourceMenu by remember { mutableStateOf(false) }
+
+    val res = rememberApi("browse-$source-$sort-${filter.name}-$attempt") {
+        MangaApi.browse(source, sort, genre = filter.genre, status = filter.status)
+    }
+
+    val sourceOptions = listOf(Sources.ALL to "All sources") + Sources.labels
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            Column(Modifier.fillMaxWidth()) {
+                TopAppBar(
+                    title = { Text("Explore", style = MaterialTheme.typography.headlineSmall) },
+                    actions = {
+                        Box {
+                            TextButton(onClick = { sourceMenu = true }) {
+                                Text(Sources.label(source), color = MaterialTheme.colorScheme.primary)
+                            }
+                            DropdownMenu(expanded = sourceMenu, onDismissRequest = { sourceMenu = false }) {
+                                sourceOptions.forEach { (id, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = {
+                                            source = id
+                                            Prefs.setSource(ctx, id)
+                                            sourceMenu = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                )
+                SearchPill(onClick = { nav.navigate("search") }, placeholder = "Search manga, authors")
+                FilterChipRow(
+                    options = CatalogFilter.entries.map { it.name to it.label },
+                    selectedKey = filter.name,
+                    onSelect = { key -> filter = CatalogFilter.entries.firstOrNull { it.name == key } ?: CatalogFilter.ALL },
+                )
+                Spacer(Modifier.size(4.dp))
+            }
+        },
+        bottomBar = { MangaDostBottomBar(nav, "explore") },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            val error = res.error
+            when {
+                res.loading -> LoadingGrid()
+                error != null -> ErrorState(error, onRetry = { attempt++ })
+                else -> {
+                    val list = res.data ?: emptyList()
+                    if (list.isEmpty()) {
+                        EmptyState(
+                            title = "No results found",
+                            subtitle = "Try another genre or switch to a different source.",
+                            icon = Icons.Default.Search,
+                        )
+                    } else {
+                        MangaGrid(
+                            mangas = list,
+                            onOpen = { m -> nav.navigate("detail/${m.source}/${m.id}") },
+                            header = {
+                                ExploreHeader(
+                                    sort = sort,
+                                    onSort = { sort = it },
+                                    onAction = { route -> nav.navigate(route) },
+                                    onRandom = {
+                                        scope.launch {
+                                            val pick: Manga? = try {
+                                                MangaApi.browse(source, sort, genre = filter.genre, status = filter.status)
+                                                    .randomOrNull()
+                                            } catch (e: Exception) {
+                                                null
+                                            }
+                                            if (pick != null) nav.navigate("detail/${pick.source}/${pick.id}")
+                                        }
+                                    },
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExploreHeader(
+    sort: String,
+    onSort: (String) -> Unit,
+    onAction: (String) -> Unit,
+    onRandom: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SortChip("Popular", sort == "popular") { onSort("popular") }
+            SortChip("Latest", sort == "latest") { onSort("latest") }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            QuickAction("Local files", Icons.Default.List) { onAction("local") }
+            QuickAction("Bookmarks", Icons.Default.Star) { onAction("bookmarks") }
+            QuickAction("Downloads", Icons.Default.KeyboardArrowDown) { onAction("downloads") }
+            QuickAction("Updates", Icons.Default.Notifications) { onAction("updates") }
+            QuickAction("Surprise me", Icons.Default.PlayArrow, onClick = onRandom)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SortChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        shape = MaterialTheme.shapes.small,
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.20f),
+            selectedLabelColor = MaterialTheme.colorScheme.secondary,
+        ),
+    )
+}
+
+@Composable
+private fun QuickAction(label: String, icon: ImageVector, onClick: () -> Unit) {
+    AssistChip(
+        onClick = onClick,
+        label = { Text(label) },
+        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        colors = AssistChipDefaults.assistChipColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            leadingIconContentColor = MaterialTheme.colorScheme.primary,
+        ),
+    )
+}

@@ -20,6 +20,8 @@ data class Manga(
     val year: Int? = null,
     val status: String = "",
     val source: String = Sources.MANGADEX,
+    val authors: String = "",
+    val chapters: Int? = null,
 )
 
 data class Chapter(
@@ -43,7 +45,23 @@ object Sources {
         ATSU to "Atsu",
     )
 
-    fun label(id: String): String = labels.firstOrNull { it.first == id }?.second ?: id
+    fun label(id: String): String = when (id) {
+        ALL -> "All sources"
+        else -> labels.firstOrNull { it.first == id }?.second ?: id
+    }
+
+    /** Genre + status chips offered on the Explore screen. */
+    val catalogFilters: List<CatalogFilter> = CatalogFilter.entries
+}
+
+/** A genre or status chip from the catalogue filter row. */
+enum class CatalogFilter(val label: String, val genre: String? = null, val status: String? = null) {
+    ALL("All"),
+    ACTION("Action", genre = "Action"),
+    ROMANCE("Romance", genre = "Romance"),
+    FANTASY("Fantasy", genre = "Fantasy"),
+    ONGOING("Ongoing", status = "ongoing"),
+    COMPLETED("Completed", status = "completed"),
 }
 
 private fun JSONObject.str(key: String): String {
@@ -92,15 +110,21 @@ object MangaApi {
         if (title.isBlank()) title = "Untitled"
 
         var fileName: String? = null
+        val authorNames = ArrayList<String>()
         val rel = o.optJSONArray("relationships")
         if (rel != null) {
             for (i in 0 until rel.length()) {
                 val r = rel.getJSONObject(i)
-                if (r.str("type") == "cover_art") {
-                    fileName = r.optJSONObject("attributes")?.str("fileName")
+                when (r.str("type")) {
+                    "cover_art" -> fileName = r.optJSONObject("attributes")?.str("fileName")
+                    "author" -> {
+                        val name = r.optJSONObject("attributes")?.str("name").orEmpty()
+                        if (name.isNotBlank() && !authorNames.contains(name)) authorNames.add(name)
+                    }
                 }
             }
         }
+        val lastChapter = attrs.str("lastChapter").toDoubleOrNull()?.toInt()
         val descs = attrs.optJSONObject("description")
         var desc = descs?.str("en").orEmpty()
         if (desc.isBlank() && descs != null) {
@@ -115,15 +139,50 @@ object MangaApi {
             year = if (attrs.isNull("year")) null else attrs.optInt("year"),
             status = attrs.str("status"),
             source = Sources.MANGADEX,
+            authors = authorNames.joinToString(", "),
+            chapters = lastChapter,
         )
     }
 
-    private suspend fun dexBrowse(sort: String, limit: Int): List<Manga> {
+    /** MangaDex tag ids, fetched once and cached by lower-case English name. */
+    private var dexTags: Map<String, String>? = null
+
+    private suspend fun dexTagId(name: String): String? {
+        var map = dexTags
+        if (map == null) {
+            val built = HashMap<String, String>()
+            try {
+                val arr = getJson("$DEX/manga/tag").optJSONArray("data") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val en = o.optJSONObject("attributes")?.optJSONObject("name")?.optString("en").orEmpty()
+                    if (en.isNotBlank()) built[en.lowercase()] = o.getString("id")
+                }
+            } catch (e: Exception) {
+                // fall through: filtering is skipped when the tag list cannot be loaded
+            }
+            if (built.isNotEmpty()) {
+                dexTags = built
+                map = built
+            }
+        }
+        return map?.get(name.lowercase())
+    }
+
+    private suspend fun dexBrowse(sort: String, limit: Int, genre: String? = null, status: String? = null): List<Manga> {
         val order = if (sort == "latest") "order[latestUploadedChapter]=desc" else "order[followedCount]=desc"
-        val status = if (sort == "completed") "&status[]=completed" else ""
-        val url = "$DEX/manga?limit=$limit&includes[]=cover_art&contentRating[]=safe&hasAvailableChapters=true" +
-            "&availableTranslatedLanguage[]=en&$order$status"
-        val arr = getJson(url).optJSONArray("data") ?: JSONArray()
+        val sb = StringBuilder("$DEX/manga?limit=$limit&includes[]=cover_art&includes[]=author&contentRating[]=safe" +
+            "&hasAvailableChapters=true&availableTranslatedLanguage[]=en&$order")
+        if (status != null) {
+            sb.append("&status[]=").append(status)
+        } else if (sort == "completed") {
+            sb.append("&status[]=completed")
+        }
+        if (genre != null) {
+            val tagId = dexTagId(genre)
+            if (tagId != null) sb.append("&includedTag[]=").append(tagId).append("&includedTagMode=AND")
+        }
+        val arr = getJson(sb.toString()).optJSONArray("data") ?: JSONArray()
         val out = ArrayList<Manga>()
         for (i in 0 until arr.length()) out.add(dexParseManga(arr.getJSONObject(i)))
         return out
@@ -131,7 +190,7 @@ object MangaApi {
 
     private suspend fun dexSearch(query: String, limit: Int = 24): List<Manga> {
         val q = URLEncoder.encode(query, "UTF-8")
-        val url = "$DEX/manga?title=$q&limit=$limit&includes[]=cover_art&contentRating[]=safe" +
+        val url = "$DEX/manga?title=$q&limit=$limit&includes[]=cover_art&includes[]=author&contentRating[]=safe" +
             "&hasAvailableChapters=true&availableTranslatedLanguage[]=en"
         val arr = getJson(url).optJSONArray("data") ?: JSONArray()
         val out = ArrayList<Manga>()
@@ -140,7 +199,7 @@ object MangaApi {
     }
 
     private suspend fun dexManga(id: String): Manga {
-        val o = getJson("$DEX/manga/$id?includes[]=cover_art").getJSONObject("data")
+        val o = getJson("$DEX/manga/$id?includes[]=cover_art&includes[]=author").getJSONObject("data")
         return dexParseManga(o)
     }
 
@@ -207,6 +266,16 @@ object MangaApi {
         return if (p.startsWith("http")) p else if (p.startsWith("/")) "$ATSU$p" else "$ATSU/static/$p"
     }
 
+    private fun atsuAuthors(o: JSONObject): String {
+        val arr = o.optJSONArray("authors") ?: return ""
+        val names = ArrayList<String>()
+        for (i in 0 until arr.length()) {
+            val name = arr.optString(i).trim()
+            if (name.isNotBlank() && !names.contains(name)) names.add(name)
+        }
+        return names.joinToString(", ")
+    }
+
     private fun atsuParse(o: JSONObject): Manga = Manga(
         id = o.str("id"),
         title = o.str("title").ifBlank { o.str("englishTitle") }.ifBlank { "Untitled" },
@@ -215,6 +284,8 @@ object MangaApi {
         year = if (o.isNull("year")) null else o.optInt("year"),
         status = atsuStatus(o.str("status")),
         source = Sources.ATSU,
+        authors = atsuAuthors(o),
+        chapters = if (o.isNull("chapterCount")) null else o.optInt("chapterCount").takeIf { it > 0 },
     )
 
     private fun atsuHits(j: JSONObject): List<Manga> {
@@ -227,10 +298,39 @@ object MangaApi {
         return out
     }
 
-    private suspend fun atsuBrowse(sort: String, limit: Int): List<Manga> {
+    /** Atsu genre ids used by the Explore filter chips (from atsu.moe's own genre list). */
+    private val atsuGenres = mapOf(
+        "action" to "39",
+        "adventure" to "37",
+        "comedy" to "6",
+        "drama" to "31",
+        "fantasy" to "36",
+        "romance" to "9",
+        "sci-fi" to "1",
+        "slice of life" to "7",
+        "supernatural" to "22",
+        "thriller" to "19",
+        "tragedy" to "5",
+    )
+
+    private suspend fun atsuBrowse(sort: String, limit: Int, genre: String? = null, status: String? = null): List<Manga> {
+        val filters = ArrayList<String>()
+        if (genre != null) {
+            val genreId = atsuGenres[genre.lowercase()]
+            if (genreId != null) filters.add("genreIds:=$genreId")
+        }
+        if (status != null) {
+            filters.add("status:=${if (status == "completed") "Completed" else "Ongoing"}")
+        }
+        if (filters.isNotEmpty()) {
+            val filterBy = URLEncoder.encode(filters.joinToString(" && "), "UTF-8")
+            val url = "$ATSU/collections/manga/documents/search?q=*&limit=$limit&query_by=title&filter_by=$filterBy" +
+                "&include_fields=id,title,poster,status,year,synopsis,authors,chapterCount"
+            return atsuHits(getJson(url))
+        }
         if (sort == "completed") {
             val url = "$ATSU/collections/manga/documents/search?q=*&limit=$limit&query_by=title" +
-                "&filter_by=status:=Completed&include_fields=id,title,poster,status,year"
+                "&filter_by=status:=Completed&include_fields=id,title,poster,status,year,synopsis,authors,chapterCount"
             return atsuHits(getJson(url))
         }
         val path = if (sort == "latest") "recentlyUpdated" else "popular"
@@ -249,7 +349,7 @@ object MangaApi {
     private suspend fun atsuSearch(query: String, limit: Int = 24): List<Manga> {
         val q = URLEncoder.encode(query, "UTF-8")
         val url = "$ATSU/collections/manga/documents/search?q=$q&limit=$limit" +
-            "&query_by=title,englishTitle,otherNames,authors&include_fields=id,title,poster,status,year"
+            "&query_by=title,englishTitle,otherNames,authors&include_fields=id,title,poster,status,year,synopsis,authors,chapterCount"
         return atsuHits(getJson(url))
     }
 
@@ -263,18 +363,21 @@ object MangaApi {
         val src = page ?: info
         var title = info.str("title").ifBlank { src.str("title") }
         var cover = atsuCover(src)
-        if (cover == null) {
-            try {
-                val j = getJson("$ATSU/collections/manga/documents/search?q=*&limit=1&query_by=title" +
-                    "&filter_by=id:=$id&include_fields=id,title,poster,status,year")
-                val doc = j.optJSONArray("hits")?.optJSONObject(0)?.optJSONObject("document")
-                if (doc != null) {
-                    if (title.isBlank()) title = doc.str("title")
-                    cover = atsuCover(doc)
-                }
-            } catch (e: Exception) {
-                // cover stays null
+        var authors = ""
+        var chapterCount: Int? = null
+        try {
+            val filter = URLEncoder.encode("id:=$id", "UTF-8")
+            val j = getJson("$ATSU/collections/manga/documents/search?q=*&limit=1&query_by=title" +
+                "&filter_by=$filter&include_fields=id,title,poster,status,year,synopsis,authors,chapterCount")
+            val doc = j.optJSONArray("hits")?.optJSONObject(0)?.optJSONObject("document")
+            if (doc != null) {
+                if (title.isBlank()) title = doc.str("title")
+                if (cover == null) cover = atsuCover(doc)
+                authors = atsuAuthors(doc)
+                chapterCount = if (doc.isNull("chapterCount")) null else doc.optInt("chapterCount").takeIf { it > 0 }
             }
+        } catch (e: Exception) {
+            // details from the search index are optional
         }
         return Manga(
             id = id,
@@ -284,6 +387,8 @@ object MangaApi {
             year = null,
             status = atsuStatus(src.str("status")),
             source = Sources.ATSU,
+            authors = authors,
+            chapters = chapterCount,
         )
     }
 
@@ -373,11 +478,11 @@ object MangaApi {
         return out
     }
 
-    suspend fun browseAll(sort: String, limit: Int = 24): List<Manga> = coroutineScope {
+    suspend fun browseAll(sort: String, limit: Int = 24, genre: String? = null, status: String? = null): List<Manga> = coroutineScope {
         val lists = Sources.labels.map { (id, _) ->
             async {
                 try {
-                    if (id == Sources.ATSU) atsuBrowse(sort, limit) else dexBrowse(sort, limit)
+                    if (id == Sources.ATSU) atsuBrowse(sort, limit, genre, status) else dexBrowse(sort, limit, genre, status)
                 } catch (e: Exception) {
                     emptyList<Manga>()
                 }
@@ -399,10 +504,10 @@ object MangaApi {
         interleave(lists)
     }
 
-    suspend fun browse(source: String, sort: String, limit: Int = 24): List<Manga> = when (source) {
-        Sources.ALL -> browseAll(sort, limit)
-        Sources.ATSU -> atsuBrowse(sort, limit)
-        else -> dexBrowse(sort, limit)
+    suspend fun browse(source: String, sort: String, limit: Int = 24, genre: String? = null, status: String? = null): List<Manga> = when (source) {
+        Sources.ALL -> browseAll(sort, limit, genre, status)
+        Sources.ATSU -> atsuBrowse(sort, limit, genre, status)
+        else -> dexBrowse(sort, limit, genre, status)
     }
 
     suspend fun search(source: String, query: String): List<Manga> = when (source) {

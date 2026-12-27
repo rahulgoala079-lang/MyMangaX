@@ -18,6 +18,12 @@ object Prefs {
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
+    fun theme(ctx: Context): String = sp(ctx).getString("theme", "dark") ?: "dark"
+
+    fun setTheme(ctx: Context, value: String) {
+        sp(ctx).edit().putString("theme", value).apply()
+    }
+
     fun source(ctx: Context): String = sp(ctx).getString("source", Sources.MANGADEX) ?: Sources.MANGADEX
 
     fun setSource(ctx: Context, source: String) {
