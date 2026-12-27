@@ -120,7 +120,8 @@ fun LibraryScreen(nav: NavHostController) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UpdatesScreen(nav: NavHostController) {
-    val key = "feed-" + Library.items.joinToString(",") { it.source + ":" + it.id } + "-" + History.items.size
+    var attempt by remember { mutableStateOf(0) }
+    val key = "feed-" + Library.items.joinToString(",") { it.source + ":" + it.id } + "-" + History.items.size + "-" + attempt
     val res = rememberApi(key) { computeFeed() }
 
     Scaffold(
@@ -141,7 +142,7 @@ fun UpdatesScreen(nav: NavHostController) {
             val error = res.error
             when {
                 res.loading -> UpdateSkeleton()
-                error != null -> ErrorState(error, onRetry = { nav.popBackStack() })
+                error != null -> ErrorState(error, onRetry = { attempt++ })
                 else -> {
                     val list = res.data ?: emptyList()
                     if (list.isEmpty()) {
