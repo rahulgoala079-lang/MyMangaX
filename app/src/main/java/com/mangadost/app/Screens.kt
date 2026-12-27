@@ -436,7 +436,7 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
                 navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("←") } },
                 actions = {
                     TextButton(onClick = {
-                        val link = if (source == Sources.COMICK) "https://comick.io/comic/$id" else "https://mangadex.org/title/$id"
+                        val link = if (source == Sources.ATSU) "https://atsu.moe/title/$id" else "https://mangadex.org/title/$id"
                         val share = Intent(Intent.ACTION_SEND)
                         share.type = "text/plain"
                         share.putExtra(Intent.EXTRA_TEXT, link)

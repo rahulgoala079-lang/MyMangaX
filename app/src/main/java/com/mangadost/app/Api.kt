@@ -32,11 +32,11 @@ data class ChapterPages(val urls: List<String>)
 
 object Sources {
     const val MANGADEX = "mangadex"
-    const val COMICK = "comick"
+    const val ATSU = "atsu"
 
     val labels = listOf(
         MANGADEX to "MangaDex",
-        COMICK to "Comick",
+        ATSU to "Atsu",
     )
 
     fun label(id: String): String = labels.firstOrNull { it.first == id }?.second ?: id
@@ -50,8 +50,7 @@ private fun JSONObject.str(key: String): String {
 object MangaApi {
     private const val DEX = "https://api.mangadex.org"
     private const val DEX_UPLOADS = "https://uploads.mangadex.org"
-    private const val COMICK = "https://api.comick.io"
-    private const val COMICK_IMG = "https://meo.comick.pictures"
+    private const val ATSU = "https://atsu.moe"
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -186,81 +185,124 @@ object MangaApi {
         return ChapterPages(urls)
     }
 
-    // ---------- Comick ----------
+    // ---------- Atsu (atsu.moe) ----------
 
-    private fun comickStatus(num: Int): String = when (num) {
-        1 -> "ongoing"
-        2 -> "completed"
-        3 -> "cancelled"
-        4 -> "hiatus"
+    private fun atsuStatus(s: String): String = when (s.lowercase()) {
+        "ongoing" -> "ongoing"
+        "completed" -> "completed"
+        "hiatus" -> "hiatus"
+        "cancelled", "canceled" -> "cancelled"
         else -> ""
     }
 
-    private fun comickCover(o: JSONObject): String? {
-        val covers = o.optJSONArray("md_covers")
-        if (covers != null && covers.length() > 0) {
-            val b2key = covers.getJSONObject(0).str("b2key")
-            if (b2key.isNotBlank()) return "$COMICK_IMG/$b2key"
-        }
-        return null
+    private fun atsuCover(o: JSONObject): String? {
+        var p = o.str("poster")
+        if (p.isBlank()) p = o.str("image")
+        if (p.isBlank()) p = o.str("largeImage")
+        if (p.isBlank()) return null
+        return if (p.startsWith("http")) p else if (p.startsWith("/")) "$ATSU$p" else "$ATSU/static/$p"
     }
 
-    private fun comickParseManga(o: JSONObject): Manga {
-        var title = o.str("title")
-        if (title.isBlank()) title = o.str("slug")
-        if (title.isBlank()) title = "Untitled"
+    private fun atsuParse(o: JSONObject): Manga = Manga(
+        id = o.str("id"),
+        title = o.str("title").ifBlank { o.str("englishTitle") }.ifBlank { "Untitled" },
+        coverUrl = atsuCover(o),
+        description = o.str("synopsis"),
+        year = if (o.isNull("year")) null else o.optInt("year"),
+        status = atsuStatus(o.str("status")),
+        source = Sources.ATSU,
+    )
+
+    private fun atsuHits(j: JSONObject): List<Manga> {
+        val out = ArrayList<Manga>()
+        val hits = j.optJSONArray("hits") ?: JSONArray()
+        for (i in 0 until hits.length()) {
+            val doc = hits.getJSONObject(i).optJSONObject("document") ?: continue
+            out.add(atsuParse(doc))
+        }
+        return out
+    }
+
+    private suspend fun atsuBrowse(sort: String, limit: Int): List<Manga> {
+        if (sort == "completed") {
+            val url = "$ATSU/collections/manga/documents/search?q=*&limit=$limit&query_by=title" +
+                "&filter_by=status:=Completed&include_fields=id,title,poster,status,year"
+            return atsuHits(getJson(url))
+        }
+        val path = if (sort == "latest") "recentlyUpdated" else "popular"
+        val j = getJson("$ATSU/api/home2/$path?offset=0&limit=$limit&mediums=Comic")
+        val items = j.optJSONArray("items") ?: JSONArray()
+        val out = ArrayList<Manga>()
+        for (i in 0 until items.length()) {
+            val o = items.getJSONObject(i)
+            val medium = o.str("medium")
+            if (medium.isNotBlank() && medium != "Comic") continue
+            out.add(atsuParse(o))
+        }
+        return out
+    }
+
+    private suspend fun atsuSearch(query: String, limit: Int = 24): List<Manga> {
+        val q = URLEncoder.encode(query, "UTF-8")
+        val url = "$ATSU/collections/manga/documents/search?q=$q&limit=$limit" +
+            "&query_by=title,englishTitle,otherNames,authors&include_fields=id,title,poster,status,year"
+        return atsuHits(getJson(url))
+    }
+
+    private suspend fun atsuManga(id: String): Manga {
+        val info = getJson("$ATSU/api/manga/info?mangaId=$id")
+        val page = try {
+            getJson("$ATSU/api/manga/page?id=$id").optJSONObject("mangaPage")
+        } catch (e: Exception) {
+            null
+        }
+        val src = page ?: info
+        var title = info.str("title").ifBlank { src.str("title") }
+        var cover = atsuCover(src)
+        if (cover == null) {
+            try {
+                val j = getJson("$ATSU/collections/manga/documents/search?q=*&limit=1&query_by=title" +
+                    "&filter_by=id:=$id&include_fields=id,title,poster,status,year")
+                val doc = j.optJSONArray("hits")?.optJSONObject(0)?.optJSONObject("document")
+                if (doc != null) {
+                    if (title.isBlank()) title = doc.str("title")
+                    cover = atsuCover(doc)
+                }
+            } catch (e: Exception) {
+                // cover stays null
+            }
+        }
         return Manga(
-            id = o.str("hid"),
-            title = title,
-            coverUrl = comickCover(o),
-            description = o.str("desc"),
-            year = if (o.isNull("year")) null else o.optInt("year"),
-            status = comickStatus(o.optInt("status")),
-            source = Sources.COMICK,
+            id = id,
+            title = title.ifBlank { "Untitled" },
+            coverUrl = cover,
+            description = src.str("synopsis"),
+            year = null,
+            status = atsuStatus(src.str("status")),
+            source = Sources.ATSU,
         )
     }
 
-    private suspend fun comickBrowse(sort: String, limit: Int): List<Manga> {
-        val extra = when (sort) {
-            "latest" -> "sort=uploaded"
-            "completed" -> "sort=user_follow_count&completed=1"
-            else -> "sort=user_follow_count"
-        }
-        val url = "$COMICK/v1.0/search?limit=$limit&page=1&showall=true&t=false&$extra"
-        val arr = getArray(url)
-        val out = ArrayList<Manga>()
-        for (i in 0 until arr.length()) out.add(comickParseManga(arr.getJSONObject(i)))
-        return out
-    }
-
-    private suspend fun comickSearch(query: String, limit: Int = 24): List<Manga> {
-        val q = URLEncoder.encode(query, "UTF-8")
-        val arr = getArray("$COMICK/v1.0/search?q=$q&limit=$limit&page=1&showall=true&t=false")
-        val out = ArrayList<Manga>()
-        for (i in 0 until arr.length()) out.add(comickParseManga(arr.getJSONObject(i)))
-        return out
-    }
-
-    private suspend fun comickManga(hid: String): Manga {
-        val j = getJson("$COMICK/comic/$hid")
-        val c = j.optJSONObject("comic") ?: j
-        return comickParseManga(c)
-    }
-
-    private suspend fun comickChapters(hid: String): List<Chapter> {
-        val out = ArrayList<Chapter>()
-        val j = getJson("$COMICK/comic/$hid/chapters?lang=en&page=1")
+    private suspend fun atsuChapters(mangaId: String): List<Chapter> {
+        val j = getJson("$ATSU/api/manga/info?mangaId=$mangaId")
         val arr = j.optJSONArray("chapters") ?: JSONArray()
+        val seen = HashSet<String>()
+        val out = ArrayList<Chapter>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
+            val num = o.str("number")
+            val key = num.ifBlank { o.str("id") }
+            if (!seen.add(key)) continue
+            val rawTitle = o.str("title")
+            val generic = "chapter $num"
             out.add(
                 Chapter(
-                    id = o.str("hid"),
-                    title = o.str("title"),
-                    chapter = o.str("chap"),
-                    volume = o.str("vol"),
-                    pages = 0,
-                    publishAt = o.str("created_at"),
+                    id = "$mangaId:${o.str("id")}",
+                    title = if (rawTitle.equals(generic, ignoreCase = true)) "" else rawTitle,
+                    chapter = num,
+                    volume = "",
+                    pages = o.optInt("pageCount"),
+                    publishAt = "",
                 )
             )
         }
@@ -268,59 +310,76 @@ object MangaApi {
         return out
     }
 
-    private suspend fun comickChapter(hid: String): Chapter {
-        val j = getJson("$COMICK/chapter/$hid?t=true&quality=high")
-        val ch = j.optJSONObject("chapter") ?: j
-        val images = ch.optJSONArray("md_images")
+    private suspend fun atsuChapter(chapterId: String): Chapter {
+        val parts = chapterId.split(":")
+        val mangaId = parts[0]
+        val chapId = parts.getOrElse(1) { parts[0] }
+        val j = getJson("$ATSU/api/read/chapter?mangaId=$mangaId&chapterId=$chapId")
+        val ch = j.optJSONObject("readChapter") ?: j
+        val num = ch.str("number")
+        val rawTitle = ch.str("title")
+        val generic = "chapter $num"
         return Chapter(
-            id = ch.str("hid").ifBlank { hid },
-            title = ch.str("title"),
-            chapter = ch.str("chap"),
-            volume = ch.str("vol"),
-            pages = images?.length() ?: 0,
-            publishAt = ch.str("created_at"),
+            id = chapterId,
+            title = if (rawTitle.equals(generic, ignoreCase = true)) "" else rawTitle,
+            chapter = num,
+            volume = "",
+            pages = ch.optJSONArray("pages")?.length() ?: 0,
+            publishAt = "",
         )
     }
 
-    private suspend fun comickPages(chapterHid: String): ChapterPages {
-        val j = getJson("$COMICK/chapter/$chapterHid?t=true&quality=high")
-        val ch = j.optJSONObject("chapter") ?: j
-        val images = ch.optJSONArray("md_images") ?: JSONArray()
+    private suspend fun atsuPages(chapterId: String): ChapterPages {
+        val parts = chapterId.split(":")
+        val mangaId = parts[0]
+        val chapId = parts.getOrElse(1) { parts[0] }
+        val j = getJson("$ATSU/api/read/chapter?mangaId=$mangaId&chapterId=$chapId")
+        val ch = j.optJSONObject("readChapter") ?: j
+        val pages = ch.optJSONArray("pages") ?: JSONArray()
         val urls = ArrayList<String>()
-        for (i in 0 until images.length()) {
-            val b2 = images.getJSONObject(i).str("b2key")
-            if (b2.isNotBlank()) urls.add("$COMICK_IMG/$b2")
+        for (i in 0 until pages.length()) {
+            val img = pages.getJSONObject(i).str("image")
+            if (img.isNotBlank()) {
+                urls.add(if (img.startsWith("http")) img else if (img.startsWith("/")) "$ATSU$img" else "$ATSU/$img")
+            }
         }
         return ChapterPages(urls)
+    }
+
+    private suspend fun atsuRating(id: String): Double? {
+        return try {
+            val page = getJson("$ATSU/api/manga/page?id=$id").optJSONObject("mangaPage")
+            val r = page?.optDouble("avgRating", -1.0) ?: -1.0
+            if (r > 0) r else null
+        } catch (e: Exception) {
+            null
+        }
     }
 
     // ---------- Dispatcher ----------
 
     suspend fun browse(source: String, sort: String, limit: Int = 24): List<Manga> =
-        if (source == Sources.COMICK) comickBrowse(sort, limit) else dexBrowse(sort, limit)
+        if (source == Sources.ATSU) atsuBrowse(sort, limit) else dexBrowse(sort, limit)
 
     suspend fun search(source: String, query: String): List<Manga> =
-        if (source == Sources.COMICK) comickSearch(query) else dexSearch(query)
+        if (source == Sources.ATSU) atsuSearch(query) else dexSearch(query)
 
     suspend fun manga(source: String, id: String): Manga =
-        if (source == Sources.COMICK) comickManga(id) else dexManga(id)
+        if (source == Sources.ATSU) atsuManga(id) else dexManga(id)
 
     suspend fun chapters(source: String, mangaId: String): List<Chapter> =
-        if (source == Sources.COMICK) comickChapters(mangaId) else dexChapters(mangaId)
+        if (source == Sources.ATSU) atsuChapters(mangaId) else dexChapters(mangaId)
 
     suspend fun chapter(source: String, id: String): Chapter =
-        if (source == Sources.COMICK) comickChapter(id) else dexChapter(id)
+        if (source == Sources.ATSU) atsuChapter(id) else dexChapter(id)
 
     suspend fun pages(source: String, chapterId: String): ChapterPages =
-        if (source == Sources.COMICK) comickPages(chapterId) else dexPages(chapterId)
+        if (source == Sources.ATSU) atsuPages(chapterId) else dexPages(chapterId)
 
     suspend fun rating(source: String, id: String): Double? {
         return try {
-            if (source == Sources.COMICK) {
-                val j = getJson("$COMICK/comic/$id")
-                val c = j.optJSONObject("comic") ?: j
-                val r = c.str("bayesian_rating").ifBlank { c.str("rating") }
-                r.toDoubleOrNull()
+            if (source == Sources.ATSU) {
+                atsuRating(id)
             } else {
                 val j = getJson("$DEX/statistics/manga/$id")
                 val st = j.optJSONObject("statistics")?.optJSONObject(id)
