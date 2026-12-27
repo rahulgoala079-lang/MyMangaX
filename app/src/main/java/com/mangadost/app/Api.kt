@@ -313,4 +313,48 @@ object MangaApi {
 
     suspend fun pages(source: String, chapterId: String): ChapterPages =
         if (source == Sources.COMICK) comickPages(chapterId) else dexPages(chapterId)
+
+    suspend fun rating(source: String, id: String): Double? {
+        return try {
+            if (source == Sources.COMICK) {
+                val j = getJson("$COMICK/comic/$id")
+                val c = j.optJSONObject("comic") ?: j
+                val r = c.str("bayesian_rating").ifBlank { c.str("rating") }
+                r.toDoubleOrNull()
+            } else {
+                val j = getJson("$DEX/statistics/manga/$id")
+                val st = j.optJSONObject("statistics")?.optJSONObject(id)
+                val r = st?.optJSONObject("rating")?.optDouble("bayesian", -1.0) ?: -1.0
+                if (r > 0) r else null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    suspend fun related(source: String, id: String): List<Manga> {
+        if (source != Sources.MANGADEX) return emptyList()
+        return try {
+            val arr = getJson("$DEX/manga/$id/recommendation?includes[]=manga&includes[]=cover_art&contentRating[]=safe")
+                .optJSONArray("data") ?: JSONArray()
+            val out = ArrayList<Manga>()
+            for (i in 0 until arr.length()) {
+                val rec = arr.getJSONObject(i)
+                val rels = rec.optJSONArray("relationships") ?: continue
+                for (j in 0 until rels.length()) {
+                    val r = rels.getJSONObject(j)
+                    if (r.str("type") == "manga" && r.has("attributes")) {
+                        try {
+                            out.add(dexParseManga(r))
+                        } catch (e: Exception) {
+                            // skip broken entry
+                        }
+                    }
+                }
+            }
+            out
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
 }

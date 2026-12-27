@@ -207,6 +207,12 @@ fun ReaderScreen(nav: NavHostController, source: String, mangaId: String, chapte
                 val count = files.size
                 val pageUrl: (Int) -> String = { i -> files[i] }
 
+                LaunchedEffect(currentPage, chapterId) {
+                    val m = mangaRes.data ?: return@LaunchedEffect
+                    val label = chapRes.data?.let { chapterLabel(it) } ?: ""
+                    History.touch(ctx, m, chapterId, label, currentPage, count)
+                }
+
                 val pager = rememberPagerState(
                     initialPage = (currentPage / (if (spread) 2 else 1)).coerceIn(0, maxOf(0, (if (spread) (count + 1) / 2 else count) - 1)),
                     pageCount = { if (spread) (count + 1) / 2 else count },

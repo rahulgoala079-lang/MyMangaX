@@ -20,6 +20,8 @@ class MainActivity : ComponentActivity() {
         Library.load(applicationContext)
         Bookmarks.load(applicationContext)
         Downloads.load(applicationContext)
+        History.load(applicationContext)
+        ReadLater.load(applicationContext)
         setContent { MangaDostTheme { MangaDostApp() } }
     }
 }
@@ -33,10 +35,20 @@ fun MangaDostTheme(content: @Composable () -> Unit) {
 @Composable
 fun MangaDostApp() {
     val nav = rememberNavController()
-    NavHost(navController = nav, startDestination = "home") {
-        composable("home") { HomeScreen(nav) }
-        composable("search") { SearchScreen(nav) }
-        composable("library") { LibraryScreen(nav) }
+    NavHost(navController = nav, startDestination = "history") {
+        composable("history") { HistoryScreen(nav) }
+        composable("favourites") { FavouritesScreen(nav) }
+        composable("explore") { ExploreScreen(nav) }
+        composable("feed") { FeedScreen(nav) }
+        composable("catalog/{source}") { entry ->
+            CatalogScreen(nav, entry.arguments?.getString("source").orEmpty())
+        }
+        composable(
+            route = "search?q={q}",
+            arguments = listOf(navArgument("q") { defaultValue = "" }),
+        ) { entry ->
+            SearchScreen(nav, entry.arguments?.getString("q").orEmpty())
+        }
         composable("local") { LocalScreen(nav) }
         composable("detail/{source}/{id}") { entry ->
             DetailScreen(

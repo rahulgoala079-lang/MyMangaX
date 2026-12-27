@@ -96,10 +96,10 @@ fun MangaList(mangas: List<Manga>, nav: NavHostController, modifier: Modifier = 
 fun BottomBar(nav: NavHostController, current: String) {
     NavigationBar {
         val tabs = listOf(
-            "home" to "Home",
-            "search" to "Search",
-            "library" to "Library",
-            "local" to "Local",
+            "history" to "History",
+            "favourites" to "Favourites",
+            "explore" to "Explore",
+            "feed" to "Feed",
         )
         tabs.forEach { (route, label) ->
             NavigationBarItem(
@@ -107,7 +107,7 @@ fun BottomBar(nav: NavHostController, current: String) {
                 onClick = {
                     if (current != route) {
                         nav.navigate(route) {
-                            popUpTo("home") { inclusive = false }
+                            popUpTo("history") { inclusive = false }
                             launchSingleTop = true
                         }
                     }
