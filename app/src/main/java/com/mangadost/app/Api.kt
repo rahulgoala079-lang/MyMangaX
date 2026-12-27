@@ -24,6 +24,7 @@ data class Chapter(
     val chapter: String,
     val volume: String,
     val pages: Int,
+    val publishAt: String = "",
 )
 
 data class ChapterPages(val baseUrl: String, val hash: String, val files: List<String>)
@@ -121,6 +122,7 @@ object MangaApi {
                     chapter = a.optString("chapter"),
                     volume = a.optString("volume"),
                     pages = a.optInt("pages"),
+                    publishAt = a.optString("publishAt"),
                 )
             )
         }
@@ -136,6 +138,7 @@ object MangaApi {
             chapter = a.optString("chapter"),
             volume = a.optString("volume"),
             pages = a.optInt("pages"),
+            publishAt = a.optString("publishAt"),
         )
     }
 

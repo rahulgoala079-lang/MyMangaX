@@ -41,6 +41,7 @@ fun MangaDostApp() {
             DetailScreen(nav, entry.arguments?.getString("id").orEmpty())
         }
         composable("bookmarks") { BookmarksScreen(nav) }
+        composable("settings") { SettingsScreen(nav) }
         composable(
             route = "reader/{mangaId}/{chapterId}?page={page}",
             arguments = listOf(

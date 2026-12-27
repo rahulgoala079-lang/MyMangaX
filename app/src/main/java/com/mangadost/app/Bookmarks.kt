@@ -15,11 +15,30 @@ data class Bookmark(
 object Prefs {
     private const val NAME = "prefs"
 
-    fun readerVertical(ctx: Context): Boolean =
-        ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE).getBoolean("reader_vertical", true)
+    private fun sp(ctx: Context) = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
-    fun setReaderVertical(ctx: Context, vertical: Boolean) {
-        ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE).edit().putBoolean("reader_vertical", vertical).apply()
+    fun readMode(ctx: Context, mangaId: String): String = sp(ctx).getString("mode_$mangaId", "standard") ?: "standard"
+
+    fun setReadMode(ctx: Context, mangaId: String, mode: String) {
+        sp(ctx).edit().putString("mode_$mangaId", mode).apply()
+    }
+
+    fun autoScroll(ctx: Context): Boolean = sp(ctx).getBoolean("auto_scroll", false)
+
+    fun setAutoScroll(ctx: Context, value: Boolean) {
+        sp(ctx).edit().putBoolean("auto_scroll", value).apply()
+    }
+
+    fun twoPages(ctx: Context): Boolean = sp(ctx).getBoolean("two_pages", false)
+
+    fun setTwoPages(ctx: Context, value: Boolean) {
+        sp(ctx).edit().putBoolean("two_pages", value).apply()
+    }
+
+    fun colorCorrection(ctx: Context): Boolean = sp(ctx).getBoolean("color_correction", false)
+
+    fun setColorCorrection(ctx: Context, value: Boolean) {
+        sp(ctx).edit().putBoolean("color_correction", value).apply()
     }
 }
 
@@ -35,6 +54,8 @@ object Bookmarks {
     }
 
     fun find(chapterId: String): Bookmark? = items.firstOrNull { it.chapterId == chapterId }
+
+    fun has(chapterId: String): Boolean = items.any { it.chapterId == chapterId }
 
     fun put(ctx: Context, bookmark: Bookmark) {
         items.removeAll { it.chapterId == bookmark.chapterId }

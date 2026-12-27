@@ -20,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -279,6 +280,53 @@ fun BookmarksScreen(nav: NavHostController) {
                     }
                 }
             }
+        }
+    }
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(nav: NavHostController) {
+    val ctx = LocalContext.current
+    var autoScroll by remember { mutableStateOf(Prefs.autoScroll(ctx)) }
+    var twoPages by remember { mutableStateOf(Prefs.twoPages(ctx)) }
+    var colorFix by remember { mutableStateOf(Prefs.colorCorrection(ctx)) }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Settings") },
+                navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Automatic scroll", Modifier.weight(1f))
+                Switch(checked = autoScroll, onCheckedChange = {
+                    autoScroll = it
+                    Prefs.setAutoScroll(ctx, it)
+                })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Use two pages layout on landscape orientation (beta)", Modifier.weight(1f))
+                Switch(checked = twoPages, onCheckedChange = {
+                    twoPages = it
+                    Prefs.setTwoPages(ctx, it)
+                })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Color correction", Modifier.weight(1f))
+                Switch(checked = colorFix, onCheckedChange = {
+                    colorFix = it
+                    Prefs.setColorCorrection(ctx, it)
+                })
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Read mode (Standard, Right-to-left, Vertical, Webtoon) reader ke menu se per manga save hota hai.",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }
