@@ -56,9 +56,15 @@ class AppMangaLoaderContext : MangaLoaderContext() {
     private val jar = SimpleCookieJar()
 
     override val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .cookieJar(jar)
+        .addInterceptor { chain ->
+            val req = chain.request().newBuilder()
+                .header("User-Agent", getDefaultUserAgent())
+                .build()
+            chain.proceed(req)
+        }
         .build()
 
     override val cookieJar: CookieJar = jar

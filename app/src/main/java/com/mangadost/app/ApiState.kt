@@ -21,7 +21,9 @@ fun <T> rememberApi(key: Any?, load: suspend () -> T): ApiResult<T> {
         result = ApiResult(loading = true)
         result = try {
             ApiResult(data = load())
-        } catch (e: Exception) {
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
             ApiResult(error = e.message ?: "Network error")
         }
     }

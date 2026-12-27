@@ -87,8 +87,14 @@ object MangaApi {
     private const val OMEGA = "https://omegaapi.vercel.app/api/v1"
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            val req = chain.request().newBuilder()
+                .header("User-Agent", "MangaDost/1.0 (Android)")
+                .build()
+            chain.proceed(req)
+        }
         .build()
 
     private suspend fun getText(url: String): String = withContext(Dispatchers.IO) {
