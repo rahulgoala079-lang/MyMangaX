@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -48,11 +49,9 @@ import com.mangadost.app.rememberApi
 import com.mangadost.app.ui.components.CoverThumb
 import com.mangadost.app.ui.components.EmptyState
 import com.mangadost.app.ui.components.ErrorState
-import com.mangadost.app.ui.components.LoadingGrid
 import com.mangadost.app.ui.components.MangaDostBottomBar
 import com.mangadost.app.ui.components.MangaGrid
 import com.mangadost.app.ui.components.ShimmerBox
-import com.mangadost.app.ui.components.StateMessage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
