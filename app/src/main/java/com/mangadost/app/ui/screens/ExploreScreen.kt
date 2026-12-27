@@ -60,7 +60,10 @@ import com.mangadost.app.ui.components.LoadingGrid
 import com.mangadost.app.ui.components.MangaDostBottomBar
 import com.mangadost.app.ui.components.MangaGrid
 import com.mangadost.app.ui.components.SearchPill
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -151,8 +154,11 @@ fun ExploreScreen(nav: NavHostController) {
                                     onRandom = {
                                         scope.launch {
                                             val pick: Manga? = try {
-                                                MangaApi.browse(source, sort, genre = filter.genre, status = filter.status)
-                                                    .randomOrNull()
+                                                withTimeoutOrNull(15_000L) {
+                                                    withContext(Dispatchers.IO) {
+                                                        MangaApi.browse(source, sort, genre = filter.genre, status = filter.status)
+                                                    }
+                                                }?.randomOrNull()
                                             } catch (e: Exception) {
                                                 null
                                             }
