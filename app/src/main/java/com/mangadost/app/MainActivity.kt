@@ -8,14 +8,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Library.load(applicationContext)
+        Bookmarks.load(applicationContext)
         setContent { MangaDostTheme { MangaDostApp() } }
     }
 }
@@ -37,8 +40,19 @@ fun MangaDostApp() {
         composable("detail/{id}") { entry ->
             DetailScreen(nav, entry.arguments?.getString("id").orEmpty())
         }
-        composable("reader/{id}") { entry ->
-            ReaderScreen(nav, entry.arguments?.getString("id").orEmpty())
+        composable("bookmarks") { BookmarksScreen(nav) }
+        composable(
+            route = "reader/{mangaId}/{chapterId}?page={page}",
+            arguments = listOf(
+                navArgument("page") { type = NavType.IntType; defaultValue = 0 },
+            ),
+        ) { entry ->
+            ReaderScreen(
+                nav = nav,
+                mangaId = entry.arguments?.getString("mangaId").orEmpty(),
+                chapterId = entry.arguments?.getString("chapterId").orEmpty(),
+                initialPage = entry.arguments?.getInt("page") ?: 0,
+            )
         }
         composable("localreader/{index}") { entry ->
             LocalReaderScreen(nav, entry.arguments?.getString("index")?.toIntOrNull() ?: 0)

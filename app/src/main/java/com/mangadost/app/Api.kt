@@ -127,6 +127,18 @@ object MangaApi {
         return out
     }
 
+    suspend fun chapter(id: String): Chapter {
+        val o = getJson("$BASE/chapter/$id").getJSONObject("data")
+        val a = o.getJSONObject("attributes")
+        return Chapter(
+            id = o.getString("id"),
+            title = a.optString("title"),
+            chapter = a.optString("chapter"),
+            volume = a.optString("volume"),
+            pages = a.optInt("pages"),
+        )
+    }
+
     suspend fun pages(chapterId: String): ChapterPages {
         val j = getJson("$BASE/at-home/server/$chapterId")
         val base = j.getString("baseUrl")

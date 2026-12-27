@@ -166,7 +166,7 @@ fun DetailScreen(nav: NavHostController, id: String) {
                             text = chapterLabel(c),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { nav.navigate("reader/${c.id}") }
+                                .clickable { nav.navigate("reader/$id/${c.id}") }
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                         )
                     }
@@ -180,7 +180,14 @@ fun DetailScreen(nav: NavHostController, id: String) {
 @Composable
 fun LibraryScreen(nav: NavHostController) {
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Library") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Library") },
+                actions = {
+                    TextButton(onClick = { nav.navigate("bookmarks") }) { Text("Bookmarks") }
+                },
+            )
+        },
         bottomBar = { BottomBar(nav, "library") },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -231,6 +238,45 @@ fun LocalScreen(nav: NavHostController) {
                             .clickable { nav.navigate("localreader/$i") }
                             .padding(16.dp),
                     )
+                }
+            }
+        }
+    }
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BookmarksScreen(nav: NavHostController) {
+    val ctx = LocalContext.current
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Bookmarks") },
+                navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (Bookmarks.items.isEmpty()) {
+                Text("Abhi koi bookmark nahi", Modifier.padding(24.dp))
+            } else {
+                LazyColumn {
+                    items(Bookmarks.items, key = { it.chapterId }) { b ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { nav.navigate("reader/${b.mangaId}/${b.chapterId}?page=${b.page}") }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(b.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("Page ${b.page + 1}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(onClick = { Bookmarks.removeChapter(ctx, b.chapterId) }) { Text("Hatao") }
+                        }
+                    }
                 }
             }
         }
