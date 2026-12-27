@@ -198,7 +198,8 @@ object MangaApi {
         }
         if (genre != null) {
             val tagId = dexTagId(genre)
-            if (tagId != null) sb.append("&includedTag[]=").append(tagId).append("&includedTagMode=AND")
+            // MangaDex query params are plural: includedTags[] / includedTagsMode
+            if (tagId != null) sb.append("&includedTags[]=").append(tagId).append("&includedTagsMode=AND")
         }
         val arr = getJson(sb.toString()).optJSONArray("data") ?: JSONArray()
         val out = ArrayList<Manga>()
@@ -732,21 +733,29 @@ object MangaApi {
     suspend fun related(source: String, id: String): List<Manga> {
         if (source != Sources.MANGADEX) return emptyList()
         return try {
-            val arr = getJson("$DEX/manga/$id/recommendation?includes[]=manga&includes[]=cover_art&contentRating[]=safe")
-                .optJSONArray("data") ?: JSONArray()
-            val out = ArrayList<Manga>()
+            // The recommendation endpoint only accepts includes[]=manga (cover_art -> HTTP 400).
+            val arr = getJson("$DEX/manga/$id/recommendation?includes[]=manga").optJSONArray("data") ?: JSONArray()
+            val ids = ArrayList<String>()
             for (i in 0 until arr.length()) {
                 val rec = arr.getJSONObject(i)
                 val rels = rec.optJSONArray("relationships") ?: continue
                 for (j in 0 until rels.length()) {
                     val r = rels.getJSONObject(j)
                     if (r.str("type") == "manga" && r.has("attributes")) {
-                        try {
-                            out.add(dexParseManga(r))
-                        } catch (e: Exception) {
-                            // skip broken entry
-                        }
+                        val mid = r.str("id")
+                        if (mid.isNotBlank() && !ids.contains(mid)) ids.add(mid)
                     }
+                }
+            }
+            if (ids.isEmpty()) return emptyList()
+            val query = ids.take(20).joinToString("&") { "ids[]=$it" }
+            val data = getJson("$DEX/manga?$query&limit=20&includes[]=cover_art").optJSONArray("data") ?: JSONArray()
+            val out = ArrayList<Manga>()
+            for (i in 0 until data.length()) {
+                try {
+                    out.add(dexParseManga(data.getJSONObject(i)))
+                } catch (e: Exception) {
+                    // skip broken entry
                 }
             }
             out
