@@ -10,12 +10,19 @@ data class Bookmark(
     val chapterId: String,
     val label: String,
     val page: Int,
+    val source: String = Sources.MANGADEX,
 )
 
 object Prefs {
     private const val NAME = "prefs"
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+
+    fun source(ctx: Context): String = sp(ctx).getString("source", Sources.MANGADEX) ?: Sources.MANGADEX
+
+    fun setSource(ctx: Context, source: String) {
+        sp(ctx).edit().putString("source", source).apply()
+    }
 
     fun readMode(ctx: Context, mangaId: String): String = sp(ctx).getString("mode_$mangaId", "standard") ?: "standard"
 
@@ -81,6 +88,7 @@ object Bookmarks {
                         chapterId = o.getString("chapterId"),
                         label = o.optString("label"),
                         page = o.optInt("page"),
+                        source = o.optString("source").ifBlank { Sources.MANGADEX },
                     )
                 )
             }
@@ -98,6 +106,7 @@ object Bookmarks {
             o.put("chapterId", b.chapterId)
             o.put("label", b.label)
             o.put("page", b.page)
+            o.put("source", b.source)
             arr.put(o)
         }
         ctx.getSharedPreferences("bookmarks", Context.MODE_PRIVATE).edit().putString("items", arr.toString()).apply()

@@ -170,12 +170,15 @@ fun PageImage(url: String, modifier: Modifier, filter: ColorFilter?) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReaderScreen(nav: NavHostController, mangaId: String, chapterId: String, initialPage: Int) {
+fun ReaderScreen(nav: NavHostController, source: String, mangaId: String, chapterId: String, initialPage: Int) {
     val ctx = LocalContext.current
-    val res = rememberApi("pages-$chapterId") { MangaApi.pages(chapterId) }
-    val chapRes = rememberApi("chapter-$chapterId") { MangaApi.chapter(chapterId) }
-    val mangaRes = rememberApi("manga-$mangaId") { MangaApi.manga(mangaId) }
-    val chaptersRes = rememberApi("chapters-$mangaId") { MangaApi.chapters(mangaId) }
+    val res = rememberApi("pages-$source-$chapterId") {
+        val local = Downloads.localPages(ctx, source, chapterId)
+        if (local != null) ChapterPages(local) else MangaApi.pages(source, chapterId)
+    }
+    val chapRes = rememberApi("chapter-$source-$chapterId") { MangaApi.chapter(source, chapterId) }
+    val mangaRes = rememberApi("manga-$source-$mangaId") { MangaApi.manga(source, mangaId) }
+    val chaptersRes = rememberApi("chapters-$source-$mangaId") { MangaApi.chapters(source, mangaId) }
 
     var mode by remember { mutableStateOf(Prefs.readMode(ctx, mangaId)) }
     var autoScroll by remember { mutableStateOf(Prefs.autoScroll(ctx)) }
@@ -197,12 +200,12 @@ fun ReaderScreen(nav: NavHostController, mangaId: String, chapterId: String, ini
         else if (res.error != null) Text("Error: ${res.error}", Modifier.align(Alignment.Center).padding(24.dp))
         else {
             val pages = res.data
-            if (pages == null || pages.files.isEmpty()) {
+            if (pages == null || pages.urls.isEmpty()) {
                 Text("Is chapter me koi page nahi", Modifier.align(Alignment.Center))
             } else {
-                val files = pages.files
+                val files = pages.urls
                 val count = files.size
-                val pageUrl: (Int) -> String = { i -> "${pages.baseUrl}/data/${pages.hash}/${files[i]}" }
+                val pageUrl: (Int) -> String = { i -> files[i] }
 
                 val pager = rememberPagerState(
                     initialPage = (currentPage / (if (spread) 2 else 1)).coerceIn(0, maxOf(0, (if (spread) (count + 1) / 2 else count) - 1)),
@@ -347,13 +350,14 @@ fun ReaderScreen(nav: NavHostController, mangaId: String, chapterId: String, ini
                     ModalBottomSheet(onDismissRequest = { showChapters = false }) {
                         ChapterSheet(
                             nav = nav,
+                            source = source,
                             mangaId = mangaId,
                             currentChapterId = chapterId,
                             chapters = chaptersRes.data ?: emptyList(),
                             onPick = { id ->
                                 showChapters = false
-                                nav.navigate("reader/$mangaId/$id") {
-                                    popUpTo("reader/$mangaId/$chapterId") { inclusive = true }
+                                nav.navigate("reader/$source/$mangaId/$id") {
+                                    popUpTo("reader/$source/$mangaId/$chapterId") { inclusive = true }
                                 }
                             },
                         )
@@ -386,8 +390,10 @@ fun ReaderScreen(nav: NavHostController, mangaId: String, chapterId: String, ini
                                     Bookmarks.removeChapter(ctx, chapterId)
                                     bookmarked = false
                                 } else {
-                                    val label = chapRes.data?.let { chapterLabel(it) } ?: "Chapter ${chapterId.take(8)}"
-                                    Bookmarks.put(ctx, Bookmark(mangaId, chapterId, label, currentPage))
+                                    val label = chapRes.data?.let { chapterLabel(it) }
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?: Downloads.title(ctx, source, chapterId).ifBlank { "Chapter ${chapterId.take(8)}" }
+                                    Bookmarks.put(ctx, Bookmark(mangaId, chapterId, label, currentPage, source))
                                     bookmarked = true
                                 }
                                 showMenu = false
@@ -476,6 +482,7 @@ fun ReaderScreen(nav: NavHostController, mangaId: String, chapterId: String, ini
 @Composable
 fun ChapterSheet(
     nav: NavHostController,
+    source: String,
     mangaId: String,
     currentChapterId: String,
     chapters: List<Chapter>,

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -28,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 
 fun chapterLabel(c: Chapter): String {
     val num = if (c.chapter.isNotBlank() && c.chapter != "0") "Ch. ${c.chapter}" else ""
@@ -46,16 +50,54 @@ fun chapterLabel(c: Chapter): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun SourceChips(source: String, onSelect: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Sources.labels.forEach { (id, label) ->
+            FilterChip(
+                selected = source == id,
+                onClick = { onSelect(id) },
+                label = { Text(label) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun HomeScreen(nav: NavHostController) {
-    val res = rememberApi("popular") { MangaApi.popular() }
+    val ctx = LocalContext.current
+    var source by remember { mutableStateOf(Prefs.source(ctx)) }
+    var sort by remember { mutableStateOf("popular") }
+    val res = rememberApi("browse-$source-$sort") { MangaApi.browse(source, sort) }
     Scaffold(
-        topBar = { TopAppBar(title = { Text("MangaDost - Popular") }) },
+        topBar = { TopAppBar(title = { Text("MangaDost") }) },
         bottomBar = { BottomBar(nav, "home") },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            if (res.loading) LoadingBox()
-            else if (res.error != null) Text("Error: ${res.error}", Modifier.align(Alignment.Center).padding(24.dp))
-            else MangaList(res.data ?: emptyList(), nav)
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            SourceChips(source) { picked ->
+                source = picked
+                Prefs.setSource(ctx, picked)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("popular" to "Popular", "latest" to "Latest", "completed" to "Completed").forEach { (key, label) ->
+                    FilterChip(
+                        selected = sort == key,
+                        onClick = { sort = key },
+                        label = { Text(label) },
+                    )
+                }
+            }
+            Box(Modifier.fillMaxSize()) {
+                if (res.loading) LoadingBox()
+                else if (res.error != null) Text("Error: ${res.error}", Modifier.align(Alignment.Center).padding(24.dp))
+                else MangaList(res.data ?: emptyList(), nav)
+            }
         }
     }
 }
@@ -63,16 +105,22 @@ fun HomeScreen(nav: NavHostController) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(nav: NavHostController) {
+    val ctx = LocalContext.current
+    var source by remember { mutableStateOf(Prefs.source(ctx)) }
     var query by remember { mutableStateOf("") }
     var submitted by remember { mutableStateOf("") }
-    val res = rememberApi(submitted) {
-        if (submitted.isBlank()) emptyList() else MangaApi.search(submitted)
+    val res = rememberApi("$source-$submitted") {
+        if (submitted.isBlank()) emptyList() else MangaApi.search(source, submitted)
     }
     Scaffold(
         topBar = { TopAppBar(title = { Text("Search") }) },
         bottomBar = { BottomBar(nav, "search") },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            SourceChips(source) { picked ->
+                source = picked
+                Prefs.setSource(ctx, picked)
+            }
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = query,
@@ -97,10 +145,11 @@ fun SearchScreen(nav: NavHostController) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DetailScreen(nav: NavHostController, id: String) {
+fun DetailScreen(nav: NavHostController, source: String, id: String) {
     val ctx = LocalContext.current
-    val mangaRes = rememberApi("manga-$id") { MangaApi.manga(id) }
-    val chapterRes = rememberApi("chapters-$id") { MangaApi.chapters(id) }
+    val scope = rememberCoroutineScope()
+    val mangaRes = rememberApi("manga-$source-$id") { MangaApi.manga(source, id) }
+    val chapterRes = rememberApi("chapters-$source-$id") { MangaApi.chapters(source, id) }
     val title = mangaRes.data?.title ?: "Manga"
     Scaffold(
         topBar = {
@@ -126,8 +175,11 @@ fun DetailScreen(nav: NavHostController, id: String) {
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(m.title, style = MaterialTheme.typography.titleLarge)
-                            val meta = listOfNotNull(m.year?.toString(), m.status.takeIf { it.isNotBlank() })
-                                .joinToString(" - ")
+                            val meta = listOfNotNull(
+                                Sources.label(m.source),
+                                m.year?.toString(),
+                                m.status.takeIf { it.isNotBlank() },
+                            ).joinToString(" - ")
                             if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(8.dp))
                             var saved by remember(m.id) { mutableStateOf(Library.isSaved(m.id)) }
@@ -163,13 +215,39 @@ fun DetailScreen(nav: NavHostController, id: String) {
                 if (chapters.isEmpty()) Text("Koi chapter nahi mila", Modifier.padding(24.dp))
                 LazyColumn {
                     items(chapters, key = { it.id }) { c ->
-                        Text(
-                            text = chapterLabel(c),
+                        val item = Downloads.state(c.id)
+                        val done = item != null && item.state == "done"
+                        val busy = item != null && item.state == "downloading"
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { nav.navigate("reader/$id/${c.id}") }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                        )
+                                .clickable { nav.navigate("reader/$source/$id/${c.id}") }
+                                .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = chapterLabel(c),
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            TextButton(onClick = {
+                                if (done) {
+                                    Downloads.remove(ctx, c.id)
+                                } else if (!busy) {
+                                    scope.launch { Downloads.download(ctx, source, id, c) }
+                                }
+                            }) {
+                                Text(
+                                    when {
+                                        done -> "✓ Saved"
+                                        busy -> "${item!!.progress}/${item.total}"
+                                        item != null && item.state == "failed" -> "Retry"
+                                        else -> "⬇"
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -185,6 +263,7 @@ fun LibraryScreen(nav: NavHostController) {
             TopAppBar(
                 title = { Text("Library") },
                 actions = {
+                    TextButton(onClick = { nav.navigate("downloads") }) { Text("Downloads") }
                     TextButton(onClick = { nav.navigate("bookmarks") }) { Text("Bookmarks") }
                 },
             )
@@ -245,7 +324,6 @@ fun LocalScreen(nav: NavHostController) {
     }
 }
 
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BookmarksScreen(nav: NavHostController) {
@@ -267,13 +345,13 @@ fun BookmarksScreen(nav: NavHostController) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { nav.navigate("reader/${b.mangaId}/${b.chapterId}?page=${b.page}") }
+                                .clickable { nav.navigate("reader/${b.source}/${b.mangaId}/${b.chapterId}?page=${b.page}") }
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(b.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text("Page ${b.page + 1}", style = MaterialTheme.typography.bodySmall)
+                                Text("Page ${b.page + 1} · ${Sources.label(b.source)}", style = MaterialTheme.typography.bodySmall)
                             }
                             TextButton(onClick = { Bookmarks.removeChapter(ctx, b.chapterId) }) { Text("Hatao") }
                         }
@@ -284,6 +362,50 @@ fun BookmarksScreen(nav: NavHostController) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DownloadsScreen(nav: NavHostController) {
+    val ctx = LocalContext.current
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Downloads") },
+                navigationIcon = { TextButton(onClick = { nav.popBackStack() }) { Text("Back") } },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (Downloads.items.isEmpty()) {
+                Text("Abhi kuch download nahi kiya. Manga kholo aur chapter ke saamne ⬇ dabao.", Modifier.padding(24.dp))
+            } else {
+                LazyColumn {
+                    items(Downloads.items, key = { it.chapterId }) { d ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { nav.navigate("reader/${d.source}/${d.mangaId}/${d.chapterId}") }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(d.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    when (d.state) {
+                                        "done" -> "Downloaded · ${d.total} pages · ${Sources.label(d.source)}"
+                                        "downloading" -> "Downloading ${d.progress}/${d.total}"
+                                        else -> "Failed"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            TextButton(onClick = { Downloads.remove(ctx, d.chapterId) }) { Text("Hatao") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

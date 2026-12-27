@@ -87,7 +87,7 @@ fun MangaRow(manga: Manga, onClick: () -> Unit) {
 fun MangaList(mangas: List<Manga>, nav: NavHostController, modifier: Modifier = Modifier) {
     LazyColumn(modifier = modifier.fillMaxSize()) {
         items(mangas, key = { it.id }) { m ->
-            MangaRow(m) { nav.navigate("detail/${m.id}") }
+            MangaRow(m) { nav.navigate("detail/${m.source}/${m.id}") }
         }
     }
 }

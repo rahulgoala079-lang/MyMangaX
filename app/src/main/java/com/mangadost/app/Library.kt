@@ -19,7 +19,7 @@ object Library {
     fun isSaved(id: String): Boolean = items.any { it.id == id }
 
     fun toggle(ctx: Context, manga: Manga) {
-        val idx = items.indexOfFirst { it.id == manga.id }
+        val idx = items.indexOfFirst { it.id == manga.id && it.source == manga.source }
         if (idx >= 0) items.removeAt(idx) else items.add(0, manga)
         persist(ctx)
     }
@@ -39,6 +39,7 @@ object Library {
                         description = o.optString("description"),
                         year = if (o.has("year")) o.optInt("year") else null,
                         status = o.optString("status"),
+                        source = o.optString("source").ifBlank { Sources.MANGADEX },
                     )
                 )
             }
@@ -57,6 +58,7 @@ object Library {
             o.put("coverUrl", m.coverUrl ?: "")
             o.put("description", m.description)
             o.put("status", m.status)
+            o.put("source", m.source)
             if (m.year != null) o.put("year", m.year)
             arr.put(o)
         }

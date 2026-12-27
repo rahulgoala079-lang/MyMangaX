@@ -19,6 +19,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Library.load(applicationContext)
         Bookmarks.load(applicationContext)
+        Downloads.load(applicationContext)
         setContent { MangaDostTheme { MangaDostApp() } }
     }
 }
@@ -37,19 +38,25 @@ fun MangaDostApp() {
         composable("search") { SearchScreen(nav) }
         composable("library") { LibraryScreen(nav) }
         composable("local") { LocalScreen(nav) }
-        composable("detail/{id}") { entry ->
-            DetailScreen(nav, entry.arguments?.getString("id").orEmpty())
+        composable("detail/{source}/{id}") { entry ->
+            DetailScreen(
+                nav = nav,
+                source = entry.arguments?.getString("source").orEmpty(),
+                id = entry.arguments?.getString("id").orEmpty(),
+            )
         }
         composable("bookmarks") { BookmarksScreen(nav) }
+        composable("downloads") { DownloadsScreen(nav) }
         composable("settings") { SettingsScreen(nav) }
         composable(
-            route = "reader/{mangaId}/{chapterId}?page={page}",
+            route = "reader/{source}/{mangaId}/{chapterId}?page={page}",
             arguments = listOf(
                 navArgument("page") { type = NavType.IntType; defaultValue = 0 },
             ),
         ) { entry ->
             ReaderScreen(
                 nav = nav,
+                source = entry.arguments?.getString("source").orEmpty(),
                 mangaId = entry.arguments?.getString("mangaId").orEmpty(),
                 chapterId = entry.arguments?.getString("chapterId").orEmpty(),
                 initialPage = entry.arguments?.getInt("page") ?: 0,
