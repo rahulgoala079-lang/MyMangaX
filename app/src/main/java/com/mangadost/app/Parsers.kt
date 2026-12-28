@@ -403,7 +403,15 @@ object KotatsuBridge {
         }
     }
 
+    /** Resolved page URLs, so reopening a chapter is instant (5 minutes). */
+    private val pagesCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<String>>>()
+
     suspend fun pages(sourceId: String, chapterId: String): ChapterPages {
+        val cacheKey = "$sourceId|$chapterId"
+        val cached = pagesCache[cacheKey]
+        if (cached != null && System.currentTimeMillis() - cached.first < 300_000L && cached.second.isNotEmpty()) {
+            return ChapterPages(cached.second)
+        }
         val p = parserOf(sourceId)
         val found = findChapter(sourceId, p, chapterId) ?: throw RuntimeException("Chapter not found")
         val pages = p.getPages(found.second)
@@ -413,6 +421,7 @@ object KotatsuBridge {
             val chapterUrl = chapterPageUrl(sourceId, chapterId)
             if (chapterUrl != null) urls.addAll(scrapePages(chapterUrl))
         }
+        if (urls.isNotEmpty()) pagesCache[cacheKey] = System.currentTimeMillis() to urls.toList()
         return ChapterPages(urls)
     }
 
@@ -422,14 +431,22 @@ object KotatsuBridge {
      * parallel with a small concurrency cap instead of one by one, which used to make adult
      * sources hang on "loading pages" for a minute.
      */
+    private val imageExtRegex = Regex("\\.(jpe?g|png|webp|avif|gif|bmp)(\\?.*)?$", RegexOption.IGNORE_CASE)
+
     private suspend fun resolvePages(p: MangaParser, pages: List<MangaPage>): List<String> = coroutineScope {
-        val permits = Semaphore(6)
+        // Gallery parsers fetch one HTML page per page image, so resolve them all in parallel (16 at a time).
+        val permits = Semaphore(16)
         val base = "https://${p.domain}"
         pages.map { pg ->
             async {
-                permits.withPermit {
-                    val resolved = runCatching { p.getPageUrl(pg) }.getOrElse { pg.url }
-                    sanitizeImageUrl(resolved, base)
+                // A direct image URL needs no extra request.
+                if (imageExtRegex.containsMatchIn(pg.url)) {
+                    sanitizeImageUrl(pg.url, base)
+                } else {
+                    permits.withPermit {
+                        val resolved = runCatching { p.getPageUrl(pg) }.getOrElse { pg.url }
+                        sanitizeImageUrl(resolved, base)
+                    }
                 }
             }
         }.awaitAll().filterNotNull()

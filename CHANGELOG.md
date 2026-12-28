@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.3.8 — faster kotatsu chapter pages
+- Page URLs resolve 16 at a time (was 6) and direct image URLs skip the extra getPageUrl request.
+- Resolved page lists are cached for 5 minutes, so reopening a chapter is instant.
+- Version 2.3.8 (versionCode 238).
+
 ## v2.3.7 — one getDetails per chapter
 - Opening a kotatsu-parsers chapter starts four loads at once (pages, chapter, manga, chapters); each of
   them called getDetails() → four identical requests to the site (Cloudflare / rate limits / slow). A mutex
