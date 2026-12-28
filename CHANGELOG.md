@@ -1,5 +1,14 @@
 # Changelog
 
+## v3.1.0 — kotatsu-parsers-redo
+- Parser dependency moved from the archived `KotatsuApp:kotatsu-parsers:4d1e521aef` to the maintained
+  fork `Kotatsu-Redo:kotatsu-parsers-redo:df7873874d` (JitPack, org.json excluded as before).
+- `AppMangaLoaderContext` now supplies the fork's `ParsersBundle` (ParsersBundleImpl) and the new
+  `evaluateJs(baseUrl, script, timeout)` signature.
+- About screen shows the parser revision / date from the library (`ParsersBundle.revision` / `.version`)
+  instead of a hardcoded commit.
+- Version 3.1.0 (versionCode 246).
+
 ## v3.0.5 — stricter Hide NSFW
 - Source level: while "Hide NSFW" is on, adult sources are dropped from the source list and the All-sources
   feed (name / id keywords: hentai, adult, 18+, nsfw, porn, erotica, doujin, milf, xxx, jav, toomics,

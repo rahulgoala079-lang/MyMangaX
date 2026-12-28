@@ -58,10 +58,15 @@ class AppMangaLoaderContext : MangaLoaderContext() {
 
     override val cookieJar: CookieJar = jar
 
+    /** The parsers this build of kotatsu-parsers-redo ships with. */
+    @OptIn(org.koitharu.kotatsu.parsers.DirectParsersAccess::class)
+    override val parsers: org.koitharu.kotatsu.parsers.ParsersBundle
+        get() = org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
+
     @Deprecated("Provide a base url")
     override suspend fun evaluateJs(script: String): String? = null
 
-    override suspend fun evaluateJs(baseUrl: String, script: String): String? = null
+    override suspend fun evaluateJs(baseUrl: String, script: String, timeout: Long): String? = null
 
     override fun getConfig(source: MangaSource): MangaSourceConfig = DefaultSourceConfig
 
@@ -312,6 +317,20 @@ object KotatsuBridge {
         detailsCache.clear()
         pagesCache.clear()
         KotatsuSources.reload(ctx)
+    }
+
+    /** kotatsu-parsers-redo revision the app was built with (shown in About). */
+    fun parsersRevision(): String = try {
+        context.parsers.revision
+    } catch (e: Exception) {
+        ""
+    }
+
+    /** When the parser code was last changed, in seconds since the epoch (0 when unknown). */
+    fun parsersVersionSeconds(): Long = try {
+        context.parsers.version
+    } catch (e: Exception) {
+        0L
     }
 
     /** Absolute page URL of a manga (used for the "Verify in WebView" flow). */

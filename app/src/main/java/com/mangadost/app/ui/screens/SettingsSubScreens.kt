@@ -924,9 +924,18 @@ fun AboutSettingsScreen(nav: NavHostController) {
     }
 }
 
-/** "kotatsu-parsers 4d1e521aef (28 Oct 2025), updated 28 Dec 2026" style subtitle. */
+/** "kotatsu-parsers df7873874d (26 Dec 2026), updated 28 Dec 2026" style subtitle. */
 private fun sourcesVersionLabel(updatedAtMillis: String): String {
-    val base = "kotatsu-parsers 4d1e521aef (28 Oct 2025)"
+    val revision = KotatsuBridge.parsersRevision().ifBlank { "unknown" }.take(10)
+    val seconds = KotatsuBridge.parsersVersionSeconds()
+    val datePart = if (seconds > 0) {
+        val d = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.US)
+            .format(java.util.Date(seconds * 1000L))
+        " ($d)"
+    } else {
+        ""
+    }
+    val base = "kotatsu-parsers-redo $revision$datePart"
     val at = updatedAtMillis.toLongOrNull() ?: return "$base, updated since the app was installed"
     val fmt = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.US).format(java.util.Date(at))
     return "$base, updated $fmt"
