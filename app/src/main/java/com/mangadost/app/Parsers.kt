@@ -46,19 +46,7 @@ private object DefaultSourceConfig : MangaSourceConfig {
 class AppMangaLoaderContext : MangaLoaderContext() {
     private val jar = AppNetwork.cookieJar
 
-    override val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .dns(AppNetwork.dns)
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .cookieJar(jar)
-        .addInterceptor { chain ->
-            val req = chain.request().newBuilder()
-                .header("User-Agent", getDefaultUserAgent())
-                .build()
-            chain.proceed(req)
-        }
-        .build()
+    override val httpClient: OkHttpClient = AppNetwork.client
 
     override val cookieJar: CookieJar = jar
 

@@ -31,16 +31,7 @@ class MangaDostApp : Application(), ImageLoaderFactory {
         .allowHardware(false)
         .crossfade(true)
         // Every image request (covers + chapter pages) gets a browser User-Agent and the source Referer.
-        .okHttpClient {
-            OkHttpClient.Builder()
-                .dns(AppNetwork.dns)
-                .cookieJar(AppNetwork.cookieJar)
-                .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-                .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-                .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-                .addInterceptor(ImageHeaderInterceptor())
-                .build()
-        }
+        .okHttpClient(AppNetwork.client)
         // AVIF decoder: Atsu chapter pages are .avif and BitmapFactory cannot decode them on older Android.
         .components {
             add(AvifImageDecoderFactory())
@@ -70,58 +61,5 @@ class MangaDostApp : Application(), ImageLoaderFactory {
         val coroutineExceptionHandler = CoroutineExceptionHandler { _, throwable ->
             Log.e(TAG, "Coroutine exception", throwable)
         }
-    }
-}
-
-
-/**
- * Coil image requests for manga sources often fail (blank images / HTTP 403) without a Referer.
- * This injects a browser User-Agent and the matching Referer (the image host itself) if missing.
- */
-private class ImageHeaderInterceptor : Interceptor {
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
-        val builder = request.newBuilder()
-        if (request.header("User-Agent") == null) {
-            builder.header("User-Agent", AppNetwork.BROWSER_UA)
-        }
-        val host = request.url.host.lowercase()
-        // Dynamic Referer: MangaDex CDN wants mangadex.org, Atsu wants atsu.moe, other CDNs their own host.
-        val referer = AppNetwork.refererForHost(host)
-        if (request.header("Referer") == null) builder.header("Referer", referer)
-        if (host.contains("atsu")) {
-            if (request.header("Origin") == null) builder.header("Origin", "https://atsu.moe")
-            if (host == "atsu.moe") {
-                // Atsumaru moved its static CDN to cdn.atsu.moe: atsu.moe now answers HTTP 410 Gone.
-                val cdnRequest = builder.url(request.url.newBuilder().host("cdn.atsu.moe").build()).build()
-                val cdnResponse = try {
-                    chain.proceed(cdnRequest)
-                } catch (e: Exception) {
-                    null
-                }
-                if (cdnResponse != null) {
-                    if (cdnResponse.isSuccessful) return cdnResponse
-                    if (cdnResponse.code != 404 && cdnResponse.code != 410) return cdnResponse
-                    cdnResponse.close()
-                }
-                // cdn.atsu.moe did not have this path - fall back to the original URL.
-                return chain.proceed(builder.build())
-            }
-        }
-        val response = chain.proceed(builder.build())
-        // MangaDex at-home nodes (*.mangadex.network) expire quickly: retry the same page on uploads.mangadex.org.
-        if (response.code == 404 && host.endsWith("mangadex.network") && request.url.encodedPath.startsWith("/data/")) {
-            response.close()
-            val retryUrl = request.url.newBuilder().host("uploads.mangadex.org").build()
-            return chain.proceed(builder.url(retryUrl).build())
-        }
-        // Cover thumbnails: if the .256.jpg variant is missing, retry the original file.
-        if (response.code == 404 && host == "uploads.mangadex.org" && request.url.encodedPath.contains("/covers/") && request.url.encodedPath.endsWith(".256.jpg")) {
-            response.close()
-            val original = request.url.encodedPath.removeSuffix(".256.jpg")
-            val retryUrl = request.url.newBuilder().encodedPath(original).build()
-            return chain.proceed(builder.url(retryUrl).build())
-        }
-        return response
     }
 }

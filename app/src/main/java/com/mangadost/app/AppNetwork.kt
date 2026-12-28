@@ -1,6 +1,8 @@
 package com.mangadost.app
 
 import okhttp3.Cookie
+import okhttp3.Interceptor
+import okhttp3.Response
 import okhttp3.CookieJar
 import okhttp3.Dns
 import okhttp3.HttpUrl
@@ -112,5 +114,69 @@ object AppNetwork {
             if (viaDoh.isNotEmpty()) return viaDoh
             return systemLookup(hostname)
         }
+    }
+
+    /** The ONE OkHttpClient used by the API layer, the kotatsu-parsers context and Coil. */
+    val client: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .dns(dns)
+            .cookieJar(cookieJar)
+            .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .addInterceptor(SharedHeaderInterceptor())
+            .build()
+    }
+}
+
+/**
+ * Adds a Chrome User-Agent and a source-matched Referer, rewrites the retired atsu.moe image host to
+ * cdn.atsu.moe (with fallback), and retries MangaDex at-home page / cover URLs on uploads.mangadex.org.
+ */
+private class SharedHeaderInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val builder = request.newBuilder()
+        if (request.header("User-Agent") == null) {
+            builder.header("User-Agent", AppNetwork.BROWSER_UA)
+        }
+        val host = request.url.host.lowercase()
+        val path = request.url.encodedPath
+        if (request.header("Referer") == null) {
+            builder.header("Referer", AppNetwork.refererForHost(host))
+        }
+        if (host.contains("atsu")) {
+            if (request.header("Origin") == null) builder.header("Origin", "https://atsu.moe")
+            // Only image paths (not the API) moved to the CDN: atsu.moe answers HTTP 410 for them now.
+            if (host == "atsu.moe" && path.startsWith("/static/")) {
+                val cdnRequest = builder.url(request.url.newBuilder().host("cdn.atsu.moe").build()).build()
+                val cdnResponse = try {
+                    chain.proceed(cdnRequest)
+                } catch (e: Exception) {
+                    null
+                }
+                if (cdnResponse != null) {
+                    if (cdnResponse.isSuccessful) return cdnResponse
+                    if (cdnResponse.code != 404 && cdnResponse.code != 410) return cdnResponse
+                    cdnResponse.close()
+                }
+                return chain.proceed(builder.build())
+            }
+        }
+        val response = chain.proceed(builder.build())
+        // MangaDex at-home nodes (*.mangadex.network) expire quickly: retry the same page on uploads.mangadex.org.
+        if (response.code == 404 && host.endsWith("mangadex.network") && path.startsWith("/data/")) {
+            response.close()
+            val retryUrl = request.url.newBuilder().host("uploads.mangadex.org").build()
+            return chain.proceed(builder.url(retryUrl).build())
+        }
+        // Cover thumbnails: if the .256.jpg variant is missing, retry the original file.
+        if (response.code == 404 && host == "uploads.mangadex.org" && path.contains("/covers/") && path.endsWith(".256.jpg")) {
+            response.close()
+            val original = path.removeSuffix(".256.jpg")
+            val retryUrl = request.url.newBuilder().encodedPath(original).build()
+            return chain.proceed(builder.url(retryUrl).build())
+        }
+        return response
     }
 }

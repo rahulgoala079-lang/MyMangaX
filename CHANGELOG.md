@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.3.2 — one shared OkHttpClient, HTML block guard, WebView verify
+- Single shared `AppNetwork.client` (DoH Cloudflare + Google, 30s timeouts, WebView-synced cookie jar,
+  Chrome UA + source-matched Referer, atsu.moe image -> cdn.atsu.moe rewrite, MangaDex page/cover 404 fallbacks)
+  now used by the API layer, the kotatsu-parsers context and Coil.
+- MangaDex HTML block guard: an HTML/Cloudflare page instead of JSON now throws a readable
+  "ISP/Network blocked MangaDex ..." error instead of a JSON parse crash.
+- New "Verify in WebView" screen (Cloudflare cf_clearance) opened from the reader error screen on 403/503.
+- Version 2.3.2 (versionCode 232).
+
 ## v2.3.1 — timeouts, Madara AJAX chapters, WebView cookies
 - All shared OkHttp clients (API, kotatsu-parsers, Coil) now use 30s connect/read/write timeouts and the
   UI load guard was raised from 15s to 30s ("Timed out after 15s" on slow sources).

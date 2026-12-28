@@ -376,7 +376,20 @@ fun ReaderScreen(
             res.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
-            error != null -> ErrorState(error, onRetry = { attempt++ })
+            error != null -> Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                ErrorState(error, onRetry = { attempt++ })
+                val blocked = error.contains("403") || error.contains("503") ||
+                    error.contains("Cloudflare", true) || error.contains("blocked", true)
+                if (blocked && chapterReferer != null) {
+                    TextButton(onClick = { nav.navigate("verify/${routeArg(chapterReferer)}") }) {
+                        Text("Verify in WebView")
+                    }
+                }
+            }
             else -> {
                 val pages = res.data
                 if (pages == null || pages.urls.isEmpty()) {

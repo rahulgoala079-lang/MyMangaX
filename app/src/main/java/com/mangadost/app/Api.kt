@@ -100,30 +100,27 @@ object MangaApi {
     private const val ATSU = "https://atsu.moe"
     private const val OMEGA = "https://omegaapi.vercel.app/api/v1"
 
-    private val client = OkHttpClient.Builder()
-        .dns(AppNetwork.dns)
-        .cookieJar(AppNetwork.cookieJar)
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .addInterceptor { chain ->
-            val req = chain.request()
-            val b = req.newBuilder()
-            if (req.header("User-Agent") == null) b.header("User-Agent", AppNetwork.BROWSER_UA)
-            if (req.header("Referer") == null) b.header("Referer", AppNetwork.refererForHost(req.url.host.lowercase()))
-            chain.proceed(b.build())
-        }
-        .build()
+    private val client: OkHttpClient = AppNetwork.client
 
     private suspend fun getText(url: String): String = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "MangaDost/1.0 (Android)")
             .header("Accept", "application/json")
             .build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw RuntimeException("HTTP ${response.code}")
+            val contentType = response.header("Content-Type").orEmpty()
+            val looksHtml = body.trimStart().startsWith("<")
+            if (!response.isSuccessful) {
+                if (looksHtml || response.code == 403 || response.code == 503) {
+                    throw RuntimeException("Blocked (HTTP ${response.code}) — ISP/network block, DoH retry failed")
+                }
+                throw RuntimeException("HTTP ${response.code}")
+            }
+            // A Cloudflare / ISP block page is HTML even though we asked for JSON.
+            if (looksHtml || (url.contains("mangadex") && contentType.isNotEmpty() && !contentType.contains("json", true))) {
+                throw RuntimeException("ISP/Network blocked MangaDex (HTML response). Retrying via DoH failed — try again or use a VPN.")
+            }
             body
         }
     }

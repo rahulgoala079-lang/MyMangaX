@@ -21,6 +21,7 @@ import com.mangadost.app.ui.screens.ReaderScreen
 import com.mangadost.app.ui.screens.SearchScreen
 import com.mangadost.app.ui.screens.SettingsScreen
 import com.mangadost.app.ui.screens.SourcesScreen
+import com.mangadost.app.ui.screens.WebVerifyScreen
 import com.mangadost.app.ui.screens.ManageSourcesScreen
 import com.mangadost.app.ui.screens.SourcesCatalogScreen
 import com.mangadost.app.ui.screens.AppearanceSettingsScreen
@@ -122,6 +123,15 @@ fun MangaDostRoot() {
         }
         composable("localreader/{index}") { entry ->
             LocalReaderScreen(nav, entry.arguments?.getString("index")?.toIntOrNull() ?: 0)
+        }
+        composable("verify/{url}") { entry ->
+            val raw = entry.arguments?.getString("url").orEmpty()
+            val decoded = try {
+                java.net.URLDecoder.decode(raw, "UTF-8")
+            } catch (e: Exception) {
+                raw
+            }
+            WebVerifyScreen(nav, decoded)
         }
     }
 }
