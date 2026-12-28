@@ -37,9 +37,12 @@ private class AvifImageDecoder(
             buffer.put(bytes)
             buffer.flip()
             val decoder = AvifDecoder.create(buffer) ?: return@withContext null
-            val bitmap = Bitmap.createBitmap(decoder.width, decoder.height, Bitmap.Config.ARGB_8888)
-            val ok = decoder.nextFrame(bitmap)
+            val width = decoder.width
+            val height = decoder.height
             decoder.release()
+            buffer.rewind()
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val ok = AvifDecoder.decode(buffer, 1, bitmap)
             if (!ok) null else DecodeResult(BitmapDrawable(options.context.resources, bitmap), false)
         } catch (e: Exception) {
             null
