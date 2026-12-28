@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.0.3 — NSFW toggle on Explore
+- Explore header has a one-tap "Hide NSFW" chip: it hides adult titles from the list (same flag as
+  Settings → Manga sources → Disable NSFW) and reloads the grid with normal manga/manhwa.
+- Version 3.0.3 (versionCode 243).
+
 ## v3.0.2 — About screen like Kotatsu
 - About screen rebuilt: Version + "Check for updates" (opens releases), "Allow unstable updates" switch,
   "Manga sources" (kotatsu-parsers version + last update) which **updates the sources on tap**

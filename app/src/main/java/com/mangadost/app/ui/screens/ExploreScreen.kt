@@ -88,6 +88,7 @@ fun ExploreScreen(nav: NavHostController) {
     var loadingMore by remember { mutableStateOf(false) }
     var endReached by remember { mutableStateOf(false) }
     var captchaDismissed by remember { mutableStateOf(false) }
+    var hideAdult by remember { mutableStateOf(com.mangadost.app.Nsfw.hideAdult) }
 
     // Retry automatically once the captcha WebView has been closed.
     var seenVerify by remember { mutableIntStateOf(VerifyState.counter) }
@@ -100,7 +101,7 @@ fun ExploreScreen(nav: NavHostController) {
         }
     }
 
-    LaunchedEffect(source, sort, filter, attempt) {
+    LaunchedEffect(source, sort, filter, attempt, hideAdult) {
         items = emptyList()
         page = 1
         endReached = false
@@ -245,6 +246,12 @@ fun ExploreScreen(nav: NavHostController) {
                                 ExploreHeader(
                                     sort = sort,
                                     onSort = { sort = it },
+                                    hideAdult = hideAdult,
+                                    onToggleHideAdult = { hide ->
+                                        hideAdult = hide
+                                        com.mangadost.app.Nsfw.hideAdult = hide
+                                        Prefs.setBool(ctx, "nsfw_disable", hide)
+                                    },
                                     onAction = { route -> nav.navigate(route) },
                                     onRandom = {
                                         scope.launch {
@@ -274,6 +281,8 @@ fun ExploreScreen(nav: NavHostController) {
 private fun ExploreHeader(
     sort: String,
     onSort: (String) -> Unit,
+    hideAdult: Boolean,
+    onToggleHideAdult: (Boolean) -> Unit,
     onAction: (String) -> Unit,
     onRandom: () -> Unit,
 ) {
@@ -284,6 +293,17 @@ private fun ExploreHeader(
         ) {
             SortChip("Popular", sort == "popular") { onSort("popular") }
             SortChip("Latest", sort == "latest") { onSort("latest") }
+            Spacer(Modifier.width(8.dp))
+            FilterChip(
+                selected = hideAdult,
+                onClick = { onToggleHideAdult(!hideAdult) },
+                label = { Text(if (hideAdult) "NSFW hidden" else "Hide NSFW") },
+                shape = MaterialTheme.shapes.small,
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                    selectedLabelColor = MaterialTheme.colorScheme.primary,
+                ),
+            )
         }
         Row(
             modifier = Modifier
