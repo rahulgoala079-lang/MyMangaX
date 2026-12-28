@@ -89,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import coil.compose.AsyncImage
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import coil.request.ImageRequest
 import com.mangadost.app.Bookmark
 import com.mangadost.app.Bookmarks
@@ -125,6 +126,7 @@ fun PageImage(url: String, filter: ColorFilter?, modifier: Modifier = Modifier) 
     val ctx = LocalContext.current
     var attempt by remember(url) { mutableIntStateOf(0) }
     var state by remember(url) { mutableIntStateOf(0) } // 0 loading, 1 success, 2 error
+    var errorText by remember(url) { mutableStateOf("") }
     val model = remember(url, attempt) {
         ImageRequest.Builder(ctx).data(url).crossfade(true).setHeader("Referer", com.mangadost.app.refererFor(url)).build()
     }
@@ -137,18 +139,29 @@ fun PageImage(url: String, filter: ColorFilter?, modifier: Modifier = Modifier) 
             modifier = Modifier.fillMaxSize(),
             onLoading = { state = 0 },
             onSuccess = { state = 1 },
-            onError = { state = 2 },
+            onError = { e ->
+                state = 2
+                val t = e.result.throwable
+                errorText = "${t::class.simpleName}: ${t.message}\nHost: ${url.toHttpUrlOrNull()?.host ?: "?"}"
+            },
         )
         if (state == 0) {
             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
         if (state == 2) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Couldn't load this page",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                if (errorText.isNotBlank()) {
+                    Text(
+                        text = errorText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 TextButton(onClick = {
                     attempt++
                     state = 0
@@ -164,6 +177,7 @@ fun WebtoonPage(url: String, filter: ColorFilter?) {
     val ctx = LocalContext.current
     var attempt by remember(url) { mutableIntStateOf(0) }
     var state by remember(url) { mutableIntStateOf(0) } // 0 loading, 1 success, 2 error
+    var errorText by remember(url) { mutableStateOf("") }
     val model = remember(url, attempt) {
         ImageRequest.Builder(ctx).data(url).crossfade(true).setHeader("Referer", com.mangadost.app.refererFor(url)).build()
     }
@@ -190,18 +204,29 @@ fun WebtoonPage(url: String, filter: ColorFilter?) {
                     ratio = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
                 }
             },
-            onError = { state = 2 },
+            onError = { e ->
+                state = 2
+                val t = e.result.throwable
+                errorText = "${t::class.simpleName}: ${t.message}\nHost: ${url.toHttpUrlOrNull()?.host ?: "?"}"
+            },
         )
         if (state == 0) {
             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
         if (state == 2) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Couldn't load this page",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                if (errorText.isNotBlank()) {
+                    Text(
+                        text = errorText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 TextButton(onClick = {
                     attempt++
                     state = 0

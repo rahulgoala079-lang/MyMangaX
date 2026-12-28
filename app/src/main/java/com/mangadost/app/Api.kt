@@ -101,6 +101,7 @@ object MangaApi {
     private const val OMEGA = "https://omegaapi.vercel.app/api/v1"
 
     private val client = OkHttpClient.Builder()
+        .dns(AppNetwork.dns)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .addInterceptor { chain ->
@@ -238,7 +239,8 @@ object MangaApi {
     }
 
     private suspend fun dexChapters(mangaId: String): List<Chapter> {
-        val url = "$DEX/manga/$mangaId/feed?limit=100&translatedLanguage[]=en&order[chapter]=desc&includeFutureUpdates=0"
+        val url = "$DEX/manga/$mangaId/feed?limit=100&translatedLanguage[]=en&order[chapter]=desc&includeFutureUpdates=0" +
+            "&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica"
         val arr = getJson(url).optJSONArray("data") ?: JSONArray()
         val out = ArrayList<Chapter>()
         for (i in 0 until arr.length()) {
@@ -248,7 +250,7 @@ object MangaApi {
             val external = a.str("externalUrl")
             val pages = a.optInt("pages", 0)
             // External-only chapters (no pages on MangaDex) can't be read in the app - skip them.
-            if (external.isNotBlank() || pages <= 0) continue
+            if (external.isNotBlank()) continue
             val chapterId = o.optString("id", "")
             if (chapterId.isBlank()) continue
             out.add(

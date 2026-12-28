@@ -12,8 +12,8 @@ android {
         applicationId = "com.mangadost.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 222
-        versionName = "2.2.2"
+        versionCode = 223
+        versionName = "2.2.3"
     }
 
     buildTypes {
@@ -63,5 +63,6 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.aomedia.avif.android:avif:1.3.0.841110fd")
+    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:5.1.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

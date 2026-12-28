@@ -18,8 +18,15 @@ import java.nio.ByteBuffer
  */
 class AvifImageDecoderFactory : Decoder.Factory {
     override fun create(result: SourceResult, options: Options, imageLoader: ImageLoader): Decoder? {
-        val mime = result.mimeType ?: return null
-        if (!mime.contains("avif", ignoreCase = true)) return null
+        // Only claim AVIF streams: peek the first bytes (never consume the source) for the ftyp box.
+        val isAvif = try {
+            val peek = result.source.source().peek()
+            val header = String(peek.readByteArray(32), Charsets.ISO_8859_1)
+            header.contains("ftypavif") || header.contains("ftypavis")
+        } catch (e: Exception) {
+            false
+        }
+        if (!isAvif) return null
         return AvifImageDecoder(result, options)
     }
 }

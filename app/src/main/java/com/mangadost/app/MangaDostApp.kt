@@ -33,6 +33,7 @@ class MangaDostApp : Application(), ImageLoaderFactory {
         // Every image request (covers + chapter pages) gets a browser User-Agent and the source Referer.
         .okHttpClient {
             OkHttpClient.Builder()
+                .dns(AppNetwork.dns)
                 .addInterceptor(ImageHeaderInterceptor())
                 .build()
         }
@@ -84,15 +85,11 @@ private class ImageHeaderInterceptor : Interceptor {
             )
         }
         val host = request.url.host.lowercase()
-        val isAtsu = host.contains("atsu")
-        if (isAtsu) {
-            // Atsu's image host wants the site as Referer/Origin.
+        if (host.contains("atsu")) {
+            // Atsu's image host wants the site as Referer/Origin; other hosts get no extra headers.
             if (request.header("Referer") == null) builder.header("Referer", "https://atsu.moe/")
             if (request.header("Origin") == null) builder.header("Origin", "https://atsu.moe")
-        } else if (request.header("Referer") == null) {
-            builder.header("Referer", "${request.url.scheme}://$host/")
         }
-        // Note: no Accept header — image/avif negotiation made MangaDex covers arrive as AVIF.
         return chain.proceed(builder.build())
     }
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.2.3 — image loading root causes
+- AVIF decoder now only claims streams whose header bytes contain `ftypavif` / `ftypavis` (peek, never consumes the
+  source) so Coil's built-in `BitmapFactoryDecoder` handles JPEG / PNG / WebP as usual.
+- Removed the blanket `Referer` interceptor for non-Atsu hosts (`Referer` / `Origin` only for `atsu` hosts).
+- Added DNS-over-HTTPS (Cloudflare `1.1.1.1`) via `okhttp-dnsoverhttps` on the shared OkHttp clients
+  (API, Coil images, kotatsu-parsers) to bypass ISP DNS blocks.
+- MangaDex chapter feed now requests `contentRating[]=safe&suggestive&erotica` and only skips external chapters
+  (fixes "Chapters: None yet").
+- Reader error box now shows the exception class, message and image host.
+- Version 2.2.3 (versionCode 223).
+
 ## v2.2.1 — Atsu image & reader fix
 - Resolve `parser.getPageUrl(page)` on `Dispatchers.IO` with a `runCatching` fallback to `page.url`
   so indirect kotatsu-parsers page URLs (e.g. Atsu) become real image URLs.

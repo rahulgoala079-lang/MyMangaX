@@ -57,6 +57,7 @@ class AppMangaLoaderContext : MangaLoaderContext() {
     private val jar = SimpleCookieJar()
 
     override val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .dns(AppNetwork.dns)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .cookieJar(jar)
