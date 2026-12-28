@@ -58,10 +58,9 @@ class AppMangaLoaderContext : MangaLoaderContext() {
 
     override val cookieJar: CookieJar = jar
 
-    /** The parsers this build of kotatsu-parsers-redo ships with. */
-    @OptIn(org.koitharu.kotatsu.parsers.DirectParsersAccess::class)
+    /** The parsers in use: the built-in ones, or a newer bundle downloaded by ParsersUpdater. */
     override val parsers: org.koitharu.kotatsu.parsers.ParsersBundle
-        get() = org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
+        get() = ActiveParsers.bundle
 
     @Deprecated("Provide a base url")
     override suspend fun evaluateJs(script: String): String? = null
@@ -118,9 +117,11 @@ object KotatsuSources {
         load(ctx)
     }
 
-    fun all(): List<MangaParserSource> = MangaParserSource.entries.toList()
+    /** Every source of the parsers in use (built-in, or a newer downloaded bundle). */
+    fun all(): List<org.koitharu.kotatsu.parsers.model.ParserMangaSource> = ActiveParsers.bundle.sources
 
-    fun byName(name: String): MangaParserSource? = MangaParserSource.entries.firstOrNull { it.name == name }
+    fun byName(name: String): org.koitharu.kotatsu.parsers.model.ParserMangaSource? =
+        ActiveParsers.bundle.findSource(name)
 
     fun label(name: String): String = byName(name)?.title ?: name
 
@@ -187,7 +188,7 @@ object KotatsuBridge {
     private val context = AppMangaLoaderContext()
     private val parsers = HashMap<String, MangaParser>()
 
-    private fun sourceOf(sourceId: String): MangaParserSource =
+    private fun sourceOf(sourceId: String): org.koitharu.kotatsu.parsers.model.ParserMangaSource =
         KotatsuSources.byName(sourceId.removePrefix("kt:"))
             ?: throw RuntimeException("Unknown source: $sourceId")
 

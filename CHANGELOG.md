@@ -1,5 +1,15 @@
 # Changelog
 
+## v3.2.0 — update sources automatically
+- New switch in Manga sources: "Update sources automatically" — get repaired and new manga sources as soon as
+  they are published, without updating the app (default on).
+- Parsers bundle updater: reads the signed manifest from the kotatsu-parsers-redo `parsers-bundle` release,
+  verifies the ECDSA signature, downloads the dex bundle, checks size + sha256, installs it under
+  files/parsers/v<version> and loads it with a PathClassLoader that prefers the downloaded parsers.
+- The app loads an installed bundle at start and checks for a newer one in the background; the source list,
+  catalog and the About revision follow the bundle in use.
+- Version 3.2.0 (versionCode 247).
+
 ## v3.1.0 — kotatsu-parsers-redo
 - Parser dependency moved from the archived `KotatsuApp:kotatsu-parsers:4d1e521aef` to the maintained
   fork `Kotatsu-Redo:kotatsu-parsers-redo:df7873874d` (JitPack, org.json excluded as before).

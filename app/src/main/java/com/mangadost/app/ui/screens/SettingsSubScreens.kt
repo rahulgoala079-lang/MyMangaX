@@ -234,6 +234,7 @@ fun MangaSourcesSettingsScreen(nav: NavHostController) {
     var sortOrder by remember { mutableStateOf(Prefs.str(ctx, "sources_sort", "manual")) }
     var incognito by remember { mutableStateOf(Prefs.str(ctx, "nsfw_incognito", "ask")) }
     var nsfwOff by remember { mutableStateOf(Prefs.bool(ctx, "nsfw_disable", false)) }
+    var autoUpdate by remember { mutableStateOf(Prefs.bool(ctx, "auto_update_sources", true)) }
 
     SettingsPage("Manga sources", nav) {
         ValueRow(
@@ -248,6 +249,27 @@ fun MangaSourcesSettingsScreen(nav: NavHostController) {
             onClick = { nav.navigate("settings/manage-sources") },
         )
         PrefSwitch("Enable all manga sources", "All available manga sources will be enabled permanently", "enable_all_sources")
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Update sources automatically", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Get repaired and new manga sources as soon as they are published, without updating the app",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = autoUpdate,
+                onCheckedChange = { on ->
+                    autoUpdate = on
+                    Prefs.setBool(ctx, "auto_update_sources", on)
+                    if (on) com.mangadost.app.ParsersUpdater.checkInBackground(ctx)
+                },
+            )
+        }
         ValueRow(
             title = "Sources catalog",
             value = "Available: $total",

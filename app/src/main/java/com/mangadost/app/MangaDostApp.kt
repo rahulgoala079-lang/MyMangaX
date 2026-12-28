@@ -42,6 +42,8 @@ class MangaDostApp : Application(), ImageLoaderFactory {
         super.onCreate()
         installCrashHandler()
         Updates.ensureChannel(this)
+        // Newer parsers without an app update: load an installed bundle and check for a newer one.
+        ParsersUpdater.checkInBackground(this)
     }
 
     private fun installCrashHandler() {
