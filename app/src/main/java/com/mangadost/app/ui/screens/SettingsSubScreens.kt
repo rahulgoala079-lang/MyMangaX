@@ -883,6 +883,12 @@ fun AboutSettingsScreen(nav: NavHostController) {
             onClick = { openUrl("https://github.com/rahulgoala079-lang/MyMangaX") },
         )
         AboutRow(
+            icon = Icons.Default.List,
+            title = "Parser source code",
+            subtitle = "https://github.com/Kotatsu-Redo/kotatsu-parsers-redo",
+            onClick = { openUrl("https://github.com/Kotatsu-Redo/kotatsu-parsers-redo") },
+        )
+        AboutRow(
             icon = Icons.Default.Email,
             title = "Report an issue",
             subtitle = "https://github.com/rahulgoala079-lang/MyMangaX/issues",
