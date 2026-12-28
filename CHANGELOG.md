@@ -1,5 +1,15 @@
 # Changelog
 
+## v3.0.5 — stricter Hide NSFW
+- Source level: while "Hide NSFW" is on, adult sources are dropped from the source list and the All-sources
+  feed (name / id keywords: hentai, adult, 18+, nsfw, porn, erotica, doujin, milf, xxx, jav, toomics,
+  manhwa18, hiperdex, omega, webtoon18, plus kotatsu-parsers ContentType.HENTAI).
+- Item level: the filter now also reads tags (MangaDex tags, kotatsu tags, Omega tags) and title markers
+  like [18+], (18+), Uncensored.
+- MangaDex queries send contentRating[]=safe + suggestive while NSFW is hidden, and add erotica +
+  pornographic only when the toggle is off (browse, search and chapter feed).
+- Version 3.0.5 (versionCode 245).
+
 ## v3.0.4 — Hide NSFW works for every source
 - The NSFW filter now also catches titles that carry no adult flag: a word check on the title / synopsis
   (hentai, nsfw, sex, milf, smut, ecchi, yaoi, uncensored, …) hides adult manhwa from Omega and from

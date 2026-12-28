@@ -23,6 +23,7 @@ data class Manga(
     val authors: String = "",
     val chapters: Int? = null,
     val adult: Boolean = false,
+    val tags: String = "",
 )
 
 data class Chapter(
@@ -46,19 +47,33 @@ object Nsfw {
         incognito = Prefs.str(ctx, "nsfw_incognito", "ask")
     }
 
-    /** Words that mark a title / synopsis as adult (Omega and some parsers give no adult flag). */
+    /** Words that mark a title / synopsis / tag as adult (Omega and some parsers give no adult flag). */
     private val adultRegex = Regex(
         "\\b(hentai|nsfw|xxx|porn|porno|sex|sexy|milf|smut|ecchi|lewd|erotic|yaoi|yuri|doujin|ntr|netorare|" +
             "uncensored|nude|nudity|breasts?|rape|incest|fetish|bdsm|orgasm|masturbat\\w*|horny|slut|whore|" +
-            "18\\+|adult only)\\b",
+            "mature|pornographic|borderline h|sexual violence|adult only|18\\+)\\b",
         RegexOption.IGNORE_CASE,
     )
 
-    /** True when the title / description reads like an adult manga. */
-    fun looksAdult(title: String, description: String = ""): Boolean =
-        adultRegex.containsMatchIn(title) || adultRegex.containsMatchIn(description)
+    /** Source names / domains that are adult by definition. */
+    private val nsfwSourceRegex = Regex(
+        "(hentai|adult|18\\+|nsfw|porn|erotica|doujin|milf|xxx|jav|toomics|manhwa18|hiperdex|omega|webtoon18)",
+        RegexOption.IGNORE_CASE,
+    )
 
-    fun isAdult(m: Manga): Boolean = m.adult || looksAdult(m.title, m.description)
+    /** True when the title / description / tags read like an adult manga. */
+    fun looksAdult(title: String, description: String = "", tags: String = ""): Boolean {
+        if (title.contains("[18+]") || title.contains("(18+)") || title.contains("uncensored", true)) return true
+        return adultRegex.containsMatchIn(title) ||
+            adultRegex.containsMatchIn(description) ||
+            adultRegex.containsMatchIn(tags)
+    }
+
+    fun isAdult(m: Manga): Boolean = m.adult || looksAdult(m.title, m.description, m.tags)
+
+    /** True when a source (by id or display name) is an adult source. */
+    fun isNsfwSource(id: String, label: String): Boolean =
+        nsfwSourceRegex.containsMatchIn(id) || nsfwSourceRegex.containsMatchIn(label)
 
     fun filter(list: List<Manga>): List<Manga> = if (hideAdult) list.filter { !isAdult(it) } else list
 }
@@ -75,9 +90,10 @@ object Sources {
         OMEGA to "Omega",
     )
 
-    /** Built-in sources + pinned kotatsu-parsers sources. */
+    /** Built-in sources + pinned kotatsu-parsers sources (NSFW sources dropped while "Hide NSFW" is on). */
     val labels: List<Pair<String, String>>
-        get() = builtinLabels + KotatsuSources.pinned.map { ktSourceId(it) to KotatsuSources.label(it) }
+        get() = (builtinLabels + KotatsuSources.pinned.map { ktSourceId(it) to KotatsuSources.label(it) })
+            .filter { !Nsfw.hideAdult || !Nsfw.isNsfwSource(it.first, it.second) }
 
     fun ktSourceId(enumName: String): String = "kt:$enumName"
 
@@ -160,6 +176,11 @@ object MangaApi {
 
     // ---------- MangaDex ----------
 
+    /** contentRating[] params: safe + suggestive always; erotica + pornographic only when NSFW is allowed. */
+    private fun dexContentRatings(): String =
+        if (Nsfw.hideAdult) "&contentRating[]=safe&contentRating[]=suggestive"
+        else "&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica&contentRating[]=pornographic"
+
     private fun dexParseManga(o: JSONObject): Manga {
         val id = o.getString("id")
         val attrs = o.getJSONObject("attributes")
@@ -218,7 +239,19 @@ object MangaApi {
             authors = authorNames.joinToString(", "),
             chapters = lastChapter,
             adult = attrs.str("contentRating") == "erotica" || attrs.str("contentRating") == "pornographic",
+            tags = dexTags(attrs),
         )
+    }
+
+    private fun dexTags(attrs: JSONObject): String {
+        val arr = attrs.optJSONArray("tags") ?: return ""
+        val names = ArrayList<String>()
+        for (i in 0 until arr.length()) {
+            val nameObj = arr.optJSONObject(i)?.optJSONObject("attributes")?.optJSONObject("name") ?: continue
+            val name = nameObj.str("en").ifBlank { nameObj.keys().asSequence().firstOrNull()?.let { nameObj.str(it) }.orEmpty() }
+            if (name.isNotBlank()) names.add(name)
+        }
+        return names.joinToString(", ")
     }
 
     /** MangaDex tag ids, fetched once and cached by lower-case English name. */
@@ -249,7 +282,7 @@ object MangaApi {
     private suspend fun dexBrowse(sort: String, limit: Int, genre: String? = null, status: String? = null, page: Int = 1): List<Manga> {
         val order = if (sort == "latest") "order[latestUploadedChapter]=desc" else "order[followedCount]=desc"
         val offset = ((page - 1).coerceAtLeast(0)) * limit
-        val sb = StringBuilder("$DEX/manga?limit=$limit&offset=$offset&includes[]=cover_art&includes[]=author&contentRating[]=safe" +
+        val sb = StringBuilder("$DEX/manga?limit=$limit&offset=$offset&includes[]=cover_art&includes[]=author${dexContentRatings()}" +
             "&hasAvailableChapters=true&availableTranslatedLanguage[]=en&$order")
         if (status != null) {
             sb.append("&status[]=").append(status)
@@ -269,7 +302,7 @@ object MangaApi {
 
     private suspend fun dexSearch(query: String, limit: Int = 24): List<Manga> {
         val q = URLEncoder.encode(query, "UTF-8")
-        val url = "$DEX/manga?title=$q&limit=$limit&includes[]=cover_art&includes[]=author&contentRating[]=safe" +
+        val url = "$DEX/manga?title=$q&limit=$limit&includes[]=cover_art&includes[]=author${dexContentRatings()}" +
             "&hasAvailableChapters=true&availableTranslatedLanguage[]=en"
         val arr = getJson(url).optJSONArray("data") ?: JSONArray()
         val out = ArrayList<Manga>()
@@ -302,7 +335,7 @@ object MangaApi {
     private suspend fun dexChapters(mangaId: String): List<Chapter> {
         val base = "$DEX/manga/$mangaId/feed?limit=100&order[chapter]=desc" +
             "&includeExternalUrl=0&includeEmptyPages=0&includeUnavailable=0&includeFuturePublishAt=0" +
-            "&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica"
+            dexContentRatings()
         var arr = getJson("$base&translatedLanguage[]=en").optJSONArray("data") ?: JSONArray()
         if (arr.length() == 0) {
             // No English chapters: fall back to every language the title has.
@@ -611,7 +644,8 @@ object MangaApi {
             authors = o.str("author"),
             chapters = if (o.isNull("chaptersCount")) null else o.optInt("chaptersCount"),
             adult = o.optBoolean("isAdult", false) || o.str("rating").equals("nsfw", true) ||
-                Nsfw.looksAdult(o.str("title"), o.str("description")),
+                Nsfw.looksAdult(o.str("title"), o.str("description"), o.optJSONArray("tags")?.joinToString(", ").orEmpty()),
+            tags = o.optJSONArray("tags")?.joinToString(", ") { it.toString() }.orEmpty(),
         )
     }
 
@@ -780,6 +814,8 @@ object MangaApi {
     }
 
     suspend fun browse(source: String, sort: String, limit: Int = 24, genre: String? = null, status: String? = null, page: Int = 1): List<Manga> {
+        // "Hide NSFW" on: an adult source simply has nothing to show.
+        if (Nsfw.hideAdult && source != Sources.ALL && Nsfw.isNsfwSource(source, Sources.label(source))) return emptyList()
         val list = when {
             source == Sources.ALL -> browseAll(sort, limit, genre, status, page)
             source == Sources.ATSU -> atsuBrowse(sort, limit, genre, status, page)

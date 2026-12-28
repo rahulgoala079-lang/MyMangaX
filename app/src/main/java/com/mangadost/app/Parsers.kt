@@ -163,9 +163,15 @@ object KotatsuSources {
     }
 
     /** Heuristic NSFW source name detection (used when "Disable NSFW" is on). */
-    private val nsfwWords = listOf("eros", "hentai", "porn", "nsfw", "18", "adult", "sexy", "yaoi", "yuri", "smut", "lewd", "doujin")
+    private val nsfwWords = listOf(
+        "eros", "hentai", "porn", "nsfw", "18", "adult", "sexy", "yaoi", "yuri", "smut", "lewd", "doujin",
+        "erotica", "milf", "xxx", "jav", "toomics", "manhwa18", "hiperdex", "omega", "webtoon18",
+    )
 
     fun isNsfwSource(name: String): Boolean {
+        // kotatsu-parsers marks adult-only sources with ContentType.HENTAI
+        val src = byName(name)
+        if (src != null && src.contentType == org.koitharu.kotatsu.parsers.model.ContentType.HENTAI) return true
         val lower = label(name).lowercase() + " " + name.lowercase()
         return nsfwWords.any { lower.contains(it) }
     }
@@ -214,6 +220,7 @@ object KotatsuBridge {
         authors = m.authors.joinToString(", "),
         chapters = m.chapters?.size,
         adult = m.contentRating == ContentRating.ADULT,
+        tags = m.tags.joinToString(", ") { it.title },
     )
 
     private fun buildManga(p: MangaParser, url: String): KtManga = KtManga(
