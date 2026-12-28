@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
 import android.provider.MediaStore
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import kotlinx.coroutines.Dispatchers
@@ -145,5 +148,5 @@ object ReaderFlags {
 
 /** Bumped when the WebView captcha solver closes, so the screen that opened it can retry. */
 object VerifyState {
-    var counter by androidx.compose.runtime.mutableIntStateOf(0)
+    var counter by mutableIntStateOf(0)
 }

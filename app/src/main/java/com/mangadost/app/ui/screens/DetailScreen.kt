@@ -27,6 +27,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.List
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
@@ -393,7 +394,7 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
                             ReaderFlags.incognito = readMode == "incognito"
                             nav.navigate("reader/$source/${routeArg(id)}/${routeArg(c.id)}")
                         },
-                        onDownload = { Downloads.download(ctx, source, id, c) },
+                        onDownload = { scope.launch { Downloads.download(ctx, source, id, c) } },
                     )
                 }
             }
@@ -488,7 +489,7 @@ private fun DetailBottomBar(
                 Button(
                     onClick = onRead,
                     enabled = canRead,
-                    shape = RoundedCornerShape(topStart = 50, bottomStart = 50, topEnd = 0, bottomEnd = 0),
+                    shape = RoundedCornerShape(topStart = 50.dp, bottomStart = 50.dp, topEnd = 0.dp, bottomEnd = 0.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -498,7 +499,7 @@ private fun DetailBottomBar(
                 Box {
                     OutlinedButton(
                         onClick = { menu = true },
-                        shape = RoundedCornerShape(topEnd = 50, bottomEnd = 50, topStart = 0, bottomStart = 0),
+                        shape = RoundedCornerShape(topEnd = 50.dp, bottomEnd = 50.dp, topStart = 0.dp, bottomStart = 0.dp),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
                     ) {
                         Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Reading mode")
