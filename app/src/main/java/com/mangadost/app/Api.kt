@@ -103,13 +103,15 @@ object MangaApi {
     private val client = OkHttpClient.Builder()
         .dns(AppNetwork.dns)
         .cookieJar(AppNetwork.cookieJar)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
         .addInterceptor { chain ->
-            val req = chain.request().newBuilder()
-                .header("User-Agent", "MangaDost/1.0 (Android)")
-                .build()
-            chain.proceed(req)
+            val req = chain.request()
+            val b = req.newBuilder()
+            if (req.header("User-Agent") == null) b.header("User-Agent", AppNetwork.BROWSER_UA)
+            if (req.header("Referer") == null) b.header("Referer", AppNetwork.refererForHost(req.url.host.lowercase()))
+            chain.proceed(b.build())
         }
         .build()
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.3.1 — timeouts, Madara AJAX chapters, WebView cookies
+- All shared OkHttp clients (API, kotatsu-parsers, Coil) now use 30s connect/read/write timeouts and the
+  UI load guard was raised from 15s to 30s ("Timed out after 15s" on slow sources).
+- Browser Chrome User-Agent + dynamic Referer (`mangadex.org`, `atsu.moe`, else image host) on the API client too.
+- Cookie jar now syncs with the Android WebView `CookieManager` so `cf_clearance` cookies work on Cloudflare sources.
+- Madara sources with an empty HTML chapter list fall back to `POST {mangaUrl}/ajax/chapters/`
+  (`X-Requested-With: XMLHttpRequest`) and those chapters open directly in the reader.
+- Version 2.3.1 (versionCode 231).
+
 ## v2.3.0 — adult-source pages, shared cookies, more DoH
 - Page images for kotatsu-parsers (HTML) sources now send the chapter page URL as `Referer`
   (`PageReferer`, set by ReaderScreen per chapter) — adult manhwa CDNs that reject the homepage referer work.

@@ -15,9 +15,38 @@ class SimpleCookieJar : CookieJar {
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         if (cookies.isNotEmpty()) store[url.host] = cookies
+        // Keep the WebView cookie store in sync (Cloudflare cf_clearance cookies).
+        try {
+            val cm = android.webkit.CookieManager.getInstance()
+            for (c in cookies) cm.setCookie(url.toString(), c.toString())
+            cm.flush()
+        } catch (e: Exception) {
+            // WebView not available
+        }
     }
 
-    override fun loadForRequest(url: HttpUrl): List<Cookie> = store[url.host].orEmpty()
+    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        val out = ArrayList<Cookie>(store[url.host].orEmpty())
+        // Merge cookies the WebView holds (cf_clearance set by a Cloudflare challenge).
+        try {
+            val header = android.webkit.CookieManager.getInstance().getCookie(url.toString())
+            if (!header.isNullOrBlank()) {
+                for (part in header.split(";")) {
+                    val kv = part.trim()
+                    val idx = kv.indexOf('=')
+                    if (idx <= 0) continue
+                    val name = kv.substring(0, idx).trim()
+                    val value = kv.substring(idx + 1).trim()
+                    if (out.none { it.name == name }) {
+                        out.add(Cookie.Builder().hostOnlyDomain(url.host).name(name).value(value).path("/").build())
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            // WebView not available
+        }
+        return out
+    }
 }
 
 /**
@@ -25,6 +54,16 @@ class SimpleCookieJar : CookieJar {
  * and the shared cookie jar (Cloudflare clearance cookies survive between API and image requests).
  */
 object AppNetwork {
+    const val BROWSER_UA =
+        "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+
+    /** Referer per source host: mangadex.org for MangaDex, atsu.moe for Atsu, otherwise the host itself. */
+    fun refererForHost(host: String): String = when {
+        host.endsWith("mangadex.org") || host.endsWith("mangadex.network") -> "https://mangadex.org/"
+        host.contains("atsu") -> "https://atsu.moe/"
+        else -> "https://$host/"
+    }
+
     val cookieJar: CookieJar = SimpleCookieJar()
 
     private fun doh(url: String): DnsOverHttps = DnsOverHttps.Builder()

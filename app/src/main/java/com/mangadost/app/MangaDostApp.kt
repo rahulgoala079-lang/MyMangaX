@@ -35,6 +35,9 @@ class MangaDostApp : Application(), ImageLoaderFactory {
             OkHttpClient.Builder()
                 .dns(AppNetwork.dns)
                 .cookieJar(AppNetwork.cookieJar)
+                .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
                 .addInterceptor(ImageHeaderInterceptor())
                 .build()
         }
@@ -80,18 +83,11 @@ private class ImageHeaderInterceptor : Interceptor {
         val request = chain.request()
         val builder = request.newBuilder()
         if (request.header("User-Agent") == null) {
-            builder.header(
-                "User-Agent",
-                "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
-            )
+            builder.header("User-Agent", AppNetwork.BROWSER_UA)
         }
         val host = request.url.host.lowercase()
         // Dynamic Referer: MangaDex CDN wants mangadex.org, Atsu wants atsu.moe, other CDNs their own host.
-        val referer = when {
-            host.endsWith("mangadex.org") || host.endsWith("mangadex.network") -> "https://mangadex.org/"
-            host.contains("atsu") -> "https://atsu.moe/"
-            else -> "https://$host/"
-        }
+        val referer = AppNetwork.refererForHost(host)
         if (request.header("Referer") == null) builder.header("Referer", referer)
         if (host.contains("atsu")) {
             if (request.header("Origin") == null) builder.header("Origin", "https://atsu.moe")

@@ -48,8 +48,9 @@ class AppMangaLoaderContext : MangaLoaderContext() {
 
     override val httpClient: OkHttpClient = OkHttpClient.Builder()
         .dns(AppNetwork.dns)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
         .cookieJar(jar)
         .addInterceptor { chain ->
             val req = chain.request().newBuilder()
@@ -277,9 +278,58 @@ object KotatsuBridge {
 
     suspend fun chapters(sourceId: String, mangaId: String): List<Chapter> {
         val p = parserOf(sourceId)
-        val full = p.getDetails(buildManga(p, decode(mangaId)))
+        val mangaUrl = decode(mangaId)
+        val full = p.getDetails(buildManga(p, mangaUrl))
         val list = full.chapters ?: emptyList()
-        return list.map { toChapter(it, mangaId) }
+        if (list.isNotEmpty()) return list.map { toChapter(it, mangaId) }
+        // Madara themes load the chapter list over AJAX when the HTML list is empty.
+        return madaraAjaxChapters(p, mangaUrl, mangaId)
+    }
+
+    /** POST {mangaUrl}/ajax/chapters/ (X-Requested-With) — Madara's AJAX chapter list. */
+    private suspend fun madaraAjaxChapters(p: MangaParser, mangaUrl: String, mangaId: String): List<Chapter> {
+        val absManga = if (mangaUrl.startsWith("http")) mangaUrl else "https://${p.domain}/" + mangaUrl.trimStart('/')
+        val url = absManga.trimEnd('/') + "/ajax/chapters/"
+        val html = try {
+            val request = okhttp3.Request.Builder()
+                .url(url)
+                .header("User-Agent", context.getDefaultUserAgent())
+                .header("X-Requested-With", "XMLHttpRequest")
+                .post(okhttp3.RequestBody.create(null, ByteArray(0)))
+                .build()
+            context.httpClient.newCall(request).execute().use { it.body?.string().orEmpty() }
+        } catch (e: Exception) {
+            ""
+        }
+        if (html.isBlank()) return emptyList()
+        return try {
+            val doc = org.jsoup.Jsoup.parse(html, absManga)
+            val out = ArrayList<Chapter>()
+            val seen = HashSet<String>()
+            for (a in doc.select(".wp-manga-chapter a, li.wp-manga-chapter a, .chapter-link a, a[href*='chapter']")) {
+                val href = a.attr("href").trim()
+                if (href.isBlank() || href.startsWith("#")) continue
+                val chapterUrl = if (href.startsWith("http")) href else "https://${p.domain}/" + href.trimStart('/')
+                if (!seen.add(chapterUrl)) continue
+                val text = a.text().trim()
+                val num = Regex("([0-9]+(?:\\.[0-9]+)?)").find(text)?.groupValues?.getOrNull(1).orEmpty()
+                val synthetic = KtChapter(
+                    id = chapterUrl.hashCode().toLong(),
+                    title = text.ifBlank { null },
+                    number = num.toFloatOrNull() ?: 0f,
+                    volume = 0,
+                    url = chapterUrl,
+                    scanlator = null,
+                    uploadDate = 0L,
+                    branch = null,
+                    source = p.source,
+                )
+                out.add(toChapter(synthetic, mangaId))
+            }
+            out.sortedBy { it.chapter.toDoubleOrNull() ?: 0.0 }
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
     private suspend fun findChapter(p: MangaParser, chapterId: String): Pair<Chapter, KtChapter>? {
@@ -287,8 +337,24 @@ object KotatsuBridge {
         val mangaUrl = decode(parts[0])
         val chapterUrl = decode(parts.getOrElse(1) { parts[0] })
         val full = p.getDetails(buildManga(p, mangaUrl))
-        val c = full.chapters?.firstOrNull { it.url == chapterUrl } ?: return null
-        return toChapter(c, parts[0]) to c
+        val c = full.chapters?.firstOrNull { it.url == chapterUrl }
+        if (c != null) return toChapter(c, parts[0]) to c
+        // The chapter may have come from the Madara AJAX chapter list (absolute URL) - build it directly.
+        if (chapterUrl.startsWith("http")) {
+            val synthetic = KtChapter(
+                id = chapterUrl.hashCode().toLong(),
+                title = null,
+                number = 0f,
+                volume = 0,
+                url = chapterUrl,
+                scanlator = null,
+                uploadDate = 0L,
+                branch = null,
+                source = p.source,
+            )
+            return toChapter(synthetic, parts[0]) to synthetic
+        }
+        return null
     }
 
     suspend fun chapter(sourceId: String, id: String): Chapter {
