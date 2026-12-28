@@ -37,6 +37,8 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+        // kotatsu-parsers-redo marks direct use of the compiled-in parser list with @DirectParsersAccess
+        freeCompilerArgs += "-opt-in=org.koitharu.kotatsu.parsers.DirectParsersAccess"
     }
 
     buildFeatures {
