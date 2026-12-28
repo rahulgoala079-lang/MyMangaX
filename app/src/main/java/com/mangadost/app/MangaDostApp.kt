@@ -89,6 +89,22 @@ private class ImageHeaderInterceptor : Interceptor {
             // Atsu's image host wants the site as Referer/Origin; other hosts get no extra headers.
             if (request.header("Referer") == null) builder.header("Referer", "https://atsu.moe/")
             if (request.header("Origin") == null) builder.header("Origin", "https://atsu.moe")
+            if (host == "atsu.moe") {
+                // Atsumaru moved its static CDN to cdn.atsu.moe: atsu.moe now answers HTTP 410 Gone.
+                val cdnRequest = builder.url(request.url.newBuilder().host("cdn.atsu.moe").build()).build()
+                val cdnResponse = try {
+                    chain.proceed(cdnRequest)
+                } catch (e: Exception) {
+                    null
+                }
+                if (cdnResponse != null) {
+                    if (cdnResponse.isSuccessful) return cdnResponse
+                    if (cdnResponse.code != 404 && cdnResponse.code != 410) return cdnResponse
+                    cdnResponse.close()
+                }
+                // cdn.atsu.moe did not have this path - fall back to the original URL.
+                return chain.proceed(builder.build())
+            }
         }
         return chain.proceed(builder.build())
     }

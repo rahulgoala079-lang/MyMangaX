@@ -128,7 +128,10 @@ fun PageImage(url: String, filter: ColorFilter?, modifier: Modifier = Modifier) 
     var state by remember(url) { mutableIntStateOf(0) } // 0 loading, 1 success, 2 error
     var errorText by remember(url) { mutableStateOf("") }
     val model = remember(url, attempt) {
-        ImageRequest.Builder(ctx).data(url).crossfade(true).setHeader("Referer", com.mangadost.app.refererFor(url)).build()
+        val request = ImageRequest.Builder(ctx).data(url).crossfade(true)
+        val referer = com.mangadost.app.refererFor(url)
+        if (referer.isNotEmpty()) request.setHeader("Referer", referer)
+        request.build()
     }
     Box(modifier, contentAlignment = Alignment.Center) {
         AsyncImage(
@@ -179,7 +182,10 @@ fun WebtoonPage(url: String, filter: ColorFilter?) {
     var state by remember(url) { mutableIntStateOf(0) } // 0 loading, 1 success, 2 error
     var errorText by remember(url) { mutableStateOf("") }
     val model = remember(url, attempt) {
-        ImageRequest.Builder(ctx).data(url).crossfade(true).setHeader("Referer", com.mangadost.app.refererFor(url)).build()
+        val request = ImageRequest.Builder(ctx).data(url).crossfade(true)
+        val referer = com.mangadost.app.refererFor(url)
+        if (referer.isNotEmpty()) request.setHeader("Referer", referer)
+        request.build()
     }
     var ratio by remember(url) { mutableStateOf(0f) }
     Box(

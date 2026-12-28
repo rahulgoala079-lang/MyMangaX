@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.2.5 — Atsu CDN migration + MangaDex covers
+- Atsu: image requests to `atsu.moe` (HTTP 410 Gone) are rewritten to `cdn.atsu.moe`, with a fallback to the
+  original URL when the CDN answers 404/410; `Referer` / `Origin: https://atsu.moe` kept for Atsu hosts.
+- MangaDex covers: clean URL build `https://uploads.mangadex.org/covers/{mangaId}/{fileName}.256.jpg`
+  (fileName trimmed), fallback to `/cover?manga[]=id` when the cover_art relationship is missing.
+- DNS-over-HTTPS now falls back to the system resolver if a DoH lookup fails.
+- Failing cover URLs + exceptions are logged (`MangaDost` tag).
+- Version 2.2.5 (versionCode 225).
+
 ## v2.2.3 — image loading root causes
 - AVIF decoder now only claims streams whose header bytes contain `ftypavif` / `ftypavis` (peek, never consumes the
   source) so Coil's built-in `BitmapFactoryDecoder` handles JPEG / PNG / WebP as usual.

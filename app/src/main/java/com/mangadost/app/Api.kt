@@ -167,7 +167,7 @@ object MangaApi {
         return Manga(
             id = id,
             title = title,
-            coverUrl = fileName?.takeIf { it.isNotBlank() }?.let { "$DEX_UPLOADS/covers/$id/$it.512.jpg" },
+            coverUrl = dexCoverUrl(id, fileName),
             description = desc,
             year = if (attrs.isNull("year")) null else attrs.optInt("year"),
             status = attrs.str("status"),
@@ -235,7 +235,24 @@ object MangaApi {
 
     private suspend fun dexManga(id: String): Manga {
         val o = getJson("$DEX/manga/$id?includes[]=cover_art&includes[]=author").getJSONObject("data")
-        return dexParseManga(o)
+        val manga = dexParseManga(o)
+        if (manga.coverUrl != null) return manga
+        // The cover_art relationship can be missing from the response - ask the /cover endpoint.
+        val fileName = try {
+            getJson("$DEX/cover?manga[]=$id&limit=1")
+                .optJSONArray("data")?.optJSONObject(0)
+                ?.optJSONObject("attributes")?.str("fileName")
+        } catch (e: Exception) {
+            null
+        }
+        return if (fileName.isNullOrBlank()) manga else manga.copy(coverUrl = dexCoverUrl(id, fileName))
+    }
+
+    /** Clean MangaDex cover URL: https://uploads.mangadex.org/covers/{mangaId}/{fileName}.256.jpg */
+    private fun dexCoverUrl(mangaId: String, rawFileName: String?): String? {
+        val fileName = rawFileName?.trim().orEmpty()
+        if (fileName.isEmpty()) return null
+        return "$DEX_UPLOADS/covers/$mangaId/$fileName.256.jpg"
     }
 
     private suspend fun dexChapters(mangaId: String): List<Chapter> {

@@ -83,11 +83,10 @@ fun MangaCover(
 ) {
     val ctx = LocalContext.current
     val model = remember(url) {
-        ImageRequest.Builder(ctx)
-            .data(url)
-            .crossfade(true)
-            .setHeader("Referer", com.mangadost.app.refererFor(url))
-            .build()
+        val request = ImageRequest.Builder(ctx).data(url).crossfade(true)
+        val referer = com.mangadost.app.refererFor(url)
+        if (referer.isNotEmpty()) request.setHeader("Referer", referer)
+        request.build()
     }
     SubcomposeAsyncImage(
         model = model,
@@ -95,9 +94,11 @@ fun MangaCover(
         contentScale = contentScale,
         modifier = modifier,
     ) {
-        when (painter.state) {
+        when (val st = painter.state) {
             is AsyncImagePainter.State.Loading, is AsyncImagePainter.State.Empty -> ShimmerBox(Modifier.fillMaxSize())
-            is AsyncImagePainter.State.Error -> Box(
+            is AsyncImagePainter.State.Error -> {
+                android.util.Log.w("MangaDost", "Cover failed: $url — ${st.result.throwable}")
+                Box(
                 Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
@@ -107,6 +108,7 @@ fun MangaCover(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),
                 )
+                }
             }
             else -> SubcomposeAsyncImageContent()
         }
