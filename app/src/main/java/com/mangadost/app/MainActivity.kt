@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
         ReadLater.load(applicationContext)
         KotatsuSources.load(applicationContext)
         Nsfw.load(applicationContext)
+        Updates.syncWorker(applicationContext)
         ThemeState.mode = Prefs.theme(applicationContext)
         setContent { MangaDostTheme { MangaDostRoot() } }
     }

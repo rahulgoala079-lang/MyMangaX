@@ -303,6 +303,17 @@ fun ReaderScreen(
                         History.touch(ctx, m, chapterId, label, currentPage, count)
                     }
 
+                    // Delete-after-reading: when the last page is reached, remove the downloaded files.
+                    LaunchedEffect(currentPage, chapterId, count) {
+                        if (count > 0 && currentPage >= count - 1 && Prefs.bool(ctx, "delete_after_reading", false)) {
+                            if (Downloads.isDownloaded(chapterId)) {
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    Downloads.remove(ctx, chapterId)
+                                }
+                            }
+                        }
+                    }
+
                     val pager = rememberPagerState(
                         initialPage = (currentPage / (if (spread) 2 else 1)).coerceIn(
                             0,

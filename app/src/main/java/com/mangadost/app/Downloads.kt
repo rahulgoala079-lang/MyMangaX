@@ -2,7 +2,10 @@ package com.mangadost.app
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -98,6 +101,15 @@ object Downloads {
         for (d in dirs) {
             if (d.name.endsWith("_$chapterId")) d.deleteRecursively()
         }
+    }
+
+    private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Fire-and-forget download used by the background worker when Auto-Download is on. */
+    fun enqueueChapter(ctx: Context, source: String, mangaId: String, chapter: Chapter) {
+        if (Prefs.bool(ctx, "updates_wifi_only", true) && !Updates.isOnWifi(ctx)) return
+        if (isDownloaded(chapter.id)) return
+        downloadScope.launch { download(ctx, source, mangaId, chapter) }
     }
 
     suspend fun download(ctx: Context, source: String, mangaId: String, chapter: Chapter) {

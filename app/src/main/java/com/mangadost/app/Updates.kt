@@ -12,6 +12,12 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -87,11 +93,11 @@ object Updates {
         Prefs.setStr(ctx, "updates_last_mangas", feed.size.toString())
         Prefs.setStr(ctx, "updates_last_summary", summary)
         val result = UpdateCheckResult(at, chapters, feed.size, summary)
-        if (chapters > 0 && Prefs.bool(ctx, "check_updates", true)) notifyIfAllowed(ctx, result)
+        if (chapters > 0 && Prefs.bool(ctx, "check_updates", true)) notify(ctx, result)
         result
     }
 
-    private fun notifyIfAllowed(ctx: Context, result: UpdateCheckResult) {
+    fun notify(ctx: Context, result: UpdateCheckResult) {
         if (!hasPermission(ctx)) return
         ensureChannel(ctx)
         val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
@@ -114,5 +120,40 @@ object Updates {
         } catch (e: SecurityException) {
             // permission revoked meanwhile
         }
+    }
+
+    // ---- WorkManager: background chapter checks every 6 hours ----
+
+    const val WORK_NAME = "chapter_updates"
+
+    fun scheduleWorker(ctx: Context) {
+        try {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val request = PeriodicWorkRequestBuilder<ChapterUpdateWorker>(6, TimeUnit.HOURS)
+                .setConstraints(constraints)
+                .build()
+            WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
+                WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                request,
+            )
+        } catch (e: Exception) {
+            // WorkManager not initialised (should not happen) — ignore
+        }
+    }
+
+    fun cancelWorker(ctx: Context) {
+        try {
+            WorkManager.getInstance(ctx).cancelUniqueWork(WORK_NAME)
+        } catch (e: Exception) {
+            // ignore
+        }
+    }
+
+    /** Keeps the WorkManager schedule in sync with the "Check for new chapters" switch. */
+    fun syncWorker(ctx: Context) {
+        if (Prefs.bool(ctx, "check_updates", true)) scheduleWorker(ctx) else cancelWorker(ctx)
     }
 }

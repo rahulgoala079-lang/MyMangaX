@@ -559,6 +559,7 @@ fun UpdatesSettingsScreen(nav: NavHostController) {
                 Switch(checked = enabled, onCheckedChange = {
                     enabled = it
                     Prefs.setBool(ctx, "check_updates", it)
+                    com.mangadost.app.Updates.syncWorker(ctx)
                     if (it) {
                         if (android.os.Build.VERSION.SDK_INT >= 33 && !com.mangadost.app.Updates.hasPermission(ctx)) {
                             permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -571,6 +572,17 @@ fun UpdatesSettingsScreen(nav: NavHostController) {
             "Only on Wi-Fi",
             "Do not check for new chapters using metered network connections",
             "updates_wifi_only",
+            default = true,
+        )
+        PrefSwitch(
+            "Auto-download new chapters",
+            "Automatically download newly detected chapters of library manga",
+            "auto_download_new",
+        )
+        PrefSwitch(
+            "Delete after reading",
+            "Delete downloaded chapter files once you reach the last page",
+            "delete_after_reading",
         )
         ValueRow("Frequency of check", frequencyLabel(frequency), onClick = { dialog = "frequency" })
         Divider()
