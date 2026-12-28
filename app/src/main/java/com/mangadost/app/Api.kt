@@ -124,6 +124,18 @@ private fun JSONObject.str(key: String): String {
     return optString(key)
 }
 
+/** Joins a JSONArray of strings/objects into a comma separated string (JSONArray has no joinToString). */
+private fun jsonArrayJoin(arr: JSONArray?): String {
+    if (arr == null) return ""
+    val parts = ArrayList<String>()
+    for (i in 0 until arr.length()) {
+        val v = arr.opt(i) ?: continue
+        val s = v.toString().trim()
+        if (s.isNotEmpty() && s != "null") parts.add(s)
+    }
+    return parts.joinToString(", ")
+}
+
 object MangaApi {
     private const val DEX = "https://api.mangadex.org"
     private const val DEX_UPLOADS = "https://uploads.mangadex.org"
@@ -644,8 +656,8 @@ object MangaApi {
             authors = o.str("author"),
             chapters = if (o.isNull("chaptersCount")) null else o.optInt("chaptersCount"),
             adult = o.optBoolean("isAdult", false) || o.str("rating").equals("nsfw", true) ||
-                Nsfw.looksAdult(o.str("title"), o.str("description"), o.optJSONArray("tags")?.joinToString(", ").orEmpty()),
-            tags = o.optJSONArray("tags")?.joinToString(", ") { it.toString() }.orEmpty(),
+                Nsfw.looksAdult(o.str("title"), o.str("description"), jsonArrayJoin(o.optJSONArray("tags"))),
+            tags = jsonArrayJoin(o.optJSONArray("tags")),
         )
     }
 
