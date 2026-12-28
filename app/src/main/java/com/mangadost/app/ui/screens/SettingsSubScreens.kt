@@ -10,6 +10,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import com.mangadost.app.KotatsuBridge
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.DateRange
+import android.content.Intent
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -791,19 +800,185 @@ fun BackupSettingsScreen(nav: NavHostController) {
 
 @Composable
 fun AboutSettingsScreen(nav: NavHostController) {
+    val ctx = LocalContext.current
+    val versionName = remember {
+        try {
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "3.0.2"
+        } catch (e: Exception) {
+            "3.0.2"
+        }
+    }
+    var unstable by remember { mutableStateOf(Prefs.bool(ctx, "unstable_updates", false)) }
+    var updatedAt by remember { mutableStateOf(Prefs.str(ctx, "sources_updated_at", "")) }
+    var message by remember { mutableStateOf("") }
+    var showChangelog by remember { mutableStateOf(false) }
+
+    val openUrl: (String) -> Unit = { url ->
+        try {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        } catch (e: Exception) {
+            message = "No browser available"
+        }
+    }
+
     SettingsPage("About", nav) {
-        Text("MangaDost", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
-        Text("Version 2.10", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "A clean, ad-free manga reader. Sources: MangaDex, Atsu, Omega and the kotatsu-parsers source catalogue.",
-            style = MaterialTheme.typography.bodyMedium,
+        AboutRow(
+            icon = Icons.Default.Info,
+            title = "Version $versionName",
+            subtitle = "Check for updates",
+            onClick = { openUrl("https://github.com/rahulgoala079-lang/MyMangaX/releases") },
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Default.Refresh,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(40.dp),
+            )
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Allow unstable updates", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Receive notifications about unstable builds",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = unstable, onCheckedChange = {
+                unstable = it
+                Prefs.setBool(ctx, "unstable_updates", it)
+            })
+        }
+        AboutRow(
+            icon = Icons.Default.List,
+            title = "Manga sources",
+            subtitle = sourcesVersionLabel(updatedAt),
+            onClick = {
+                KotatsuBridge.refresh(ctx)
+                val now = System.currentTimeMillis().toString()
+                Prefs.setStr(ctx, "sources_updated_at", now)
+                updatedAt = now
+                message = "Manga sources updated — ${KotatsuSources.all().size} sources, ${KotatsuSources.pinned.size} on"
+            },
+        )
+        AboutRow(
+            icon = Icons.Default.DateRange,
+            title = "Changelog",
+            subtitle = "Changes history for recently released versions",
+            onClick = { showChangelog = true },
         )
         Divider()
-        ValueRow("Libraries", "kotatsu-parsers, jsoup, OkHttp, Coil, Jetpack Compose")
+        AboutRow(
+            icon = Icons.Default.Home,
+            title = "User manual",
+            subtitle = "https://github.com/rahulgoala079-lang/MyMangaX#readme",
+            onClick = { openUrl("https://github.com/rahulgoala079-lang/MyMangaX#readme") },
+        )
+        AboutRow(
+            icon = Icons.Default.List,
+            title = "Source code",
+            subtitle = "https://github.com/rahulgoala079-lang/MyMangaX",
+            onClick = { openUrl("https://github.com/rahulgoala079-lang/MyMangaX") },
+        )
+        AboutRow(
+            icon = Icons.Default.Email,
+            title = "Report an issue",
+            subtitle = "https://github.com/rahulgoala079-lang/MyMangaX/issues",
+            onClick = { openUrl("https://github.com/rahulgoala079-lang/MyMangaX/issues") },
+        )
+        AboutRow(
+            icon = Icons.Default.Favorite,
+            title = "Support MangaDost",
+            subtitle = "Star the project on GitHub",
+            onClick = { openUrl("https://github.com/rahulgoala079-lang/MyMangaX") },
+        )
+        if (message.isNotBlank()) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
         Spacer(Modifier.height(24.dp))
     }
+
+    if (showChangelog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showChangelog = false },
+            title = { Text("Changelog") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        text = CHANGELOG_TEXT,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { showChangelog = false }) { Text("Close") }
+            },
+        )
+    }
 }
+
+/** "kotatsu-parsers 4d1e521aef (28 Oct 2025), updated 28 Dec 2026" style subtitle. */
+private fun sourcesVersionLabel(updatedAtMillis: String): String {
+    val base = "kotatsu-parsers 4d1e521aef (28 Oct 2025)"
+    val at = updatedAtMillis.toLongOrNull() ?: return "$base, updated since the app was installed"
+    val fmt = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.US).format(java.util.Date(at))
+    return "$base, updated $fmt"
+}
+
+@Composable
+private fun AboutRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(40.dp),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle.isNotBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+private const val CHANGELOG_TEXT = """v3.0.2 — About screen with clickable version / sources / changelog links; Manga sources updates on tap.
+v3.0.1 — Captcha dialog on Explore, Search and Details; the source URL is taken from the error and retried after solving.
+v3.0.0 — Explore infinite scrolling, Details bottom action bar (chapters, grid, bookmark, Read/Incognito), captcha WebView solver.
+v2.3.9 — Kotatsu-style lazy page resolution for kotatsu-parsers sources.
+v2.3.8 — Page URLs resolve 16 at a time, direct image URL shortcut, 5-minute page cache.
+v2.3.7 — One getDetails per chapter (single-flight) for kotatsu-parsers.
+v2.3.6 — Chapter pages of kotatsu-parsers sources resolve in parallel.
+v2.3.5 — MangaDex CDN app User-Agent (covers), Atsu chapter list de-duplicated by chapter id.
+v2.3.4 — System DNS first with fast DoH fallback, absolute publicUrl, details cache.
+v2.3.3 — MangaDex API app User-Agent + HTML retry, Atsu details cover, Omega chapter fallback.
+v2.3.2 — One shared OkHttpClient (DoH, timeouts, cookies, UA + Referer), MangaDex HTML block guard, WebView verify screen.
+v2.3.1 — 30s timeouts, WebView cookie sync, Madara AJAX chapter fallback.
+v2.3.0 — Chapter URL as Referer for HTML sources, shared cookie jar, Google DoH, Jsoup page fallback.
+v2.2.9 — All-source audit: MangaDex language fallback, Atsu chapter numbers, cover preservation on details.
+v2.2.7 — kotatsu-parsers cover URL normalisation (cdn.atsu.moe).
+v2.2.5 — Atsu cdn.atsu.moe rewrite, MangaDex cover URL fix, DoH fallback.
+v2.2.1 — Atsu image fix (Referer/Origin, getPageUrl fallback), reader Retry UI.
+v2.2.0 — AVIF decoder (AOM), MangaDex covers.
+v2.0.0 — Dark charcoal & crimson theme, adaptive icon, screens split into files.
+v1.0.0 — First MangaDost build: MangaDex, Atsu, Omega sources, reader, library, downloads."""
+
+
 
 // ------------------------------------------------------------------ Debug
 

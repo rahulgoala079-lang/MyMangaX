@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.0.2 — About screen like Kotatsu
+- About screen rebuilt: Version + "Check for updates" (opens releases), "Allow unstable updates" switch,
+  "Manga sources" (kotatsu-parsers version + last update) which **updates the sources on tap**
+  (parsers, details and page caches dropped, enabled source list re-read), Changelog dialog,
+  and link rows (User manual, Source code, Report an issue, Support MangaDost).
+- Version 3.0.2 (versionCode 242).
+
 ## v3.0.1 — captcha solver on every screen
 - Explore / Search / Details also show the "This source requires solving a captcha to continue" dialog on
   403/503/Cloudflare errors (kotatsu-parsers "Status=403, URL=[...]" messages give the URL to solve).

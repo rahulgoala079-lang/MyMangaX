@@ -107,6 +107,12 @@ object KotatsuSources {
         }
     }
 
+    /** Re-reads the enabled source list from disk (used by "Manga sources → update"). */
+    fun reload(ctx: Context) {
+        loaded = false
+        load(ctx)
+    }
+
     fun all(): List<MangaParserSource> = MangaParserSource.entries.toList()
 
     fun byName(name: String): MangaParserSource? = MangaParserSource.entries.firstOrNull { it.name == name }
@@ -288,6 +294,17 @@ object KotatsuBridge {
             detailsCache[key] = now to full
             full
         }
+    }
+
+    /**
+     * "Update sources": drops every cached parser / details / page list and re-reads the enabled source
+     * list, so the next request builds fresh parser instances.
+     */
+    fun refresh(ctx: Context) {
+        parsers.clear()
+        detailsCache.clear()
+        pagesCache.clear()
+        KotatsuSources.reload(ctx)
     }
 
     /** Absolute page URL of a manga (used for the "Verify in WebView" flow). */
