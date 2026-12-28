@@ -85,9 +85,14 @@ private class ImageHeaderInterceptor : Interceptor {
             )
         }
         val host = request.url.host.lowercase()
+        // Dynamic Referer: MangaDex CDN wants mangadex.org, Atsu wants atsu.moe, other CDNs their own host.
+        val referer = when {
+            host.endsWith("mangadex.org") || host.endsWith("mangadex.network") -> "https://mangadex.org/"
+            host.contains("atsu") -> "https://atsu.moe/"
+            else -> "https://$host/"
+        }
+        if (request.header("Referer") == null) builder.header("Referer", referer)
         if (host.contains("atsu")) {
-            // Atsu's image host wants the site as Referer/Origin; other hosts get no extra headers.
-            if (request.header("Referer") == null) builder.header("Referer", "https://atsu.moe/")
             if (request.header("Origin") == null) builder.header("Origin", "https://atsu.moe")
             if (host == "atsu.moe") {
                 // Atsumaru moved its static CDN to cdn.atsu.moe: atsu.moe now answers HTTP 410 Gone.

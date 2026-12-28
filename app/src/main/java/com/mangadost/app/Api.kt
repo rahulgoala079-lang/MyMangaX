@@ -140,6 +140,20 @@ object MangaApi {
             val firstKey = titles.keys().asSequence().firstOrNull()
             if (firstKey != null) title = titles.str(firstKey)
         }
+        if (title.isBlank()) {
+            val alts = attrs.optJSONArray("altTitles")
+            if (alts != null) {
+                for (i in 0 until alts.length()) {
+                    val obj = alts.optJSONObject(i) ?: continue
+                    val k = obj.keys().asSequence().firstOrNull() ?: continue
+                    val v = obj.str(k)
+                    if (v.isNotBlank()) {
+                        title = v
+                        break
+                    }
+                }
+            }
+        }
         if (title.isBlank()) title = "Untitled"
 
         var fileName: String? = null
@@ -256,7 +270,8 @@ object MangaApi {
     }
 
     private suspend fun dexChapters(mangaId: String): List<Chapter> {
-        val url = "$DEX/manga/$mangaId/feed?limit=100&translatedLanguage[]=en&order[chapter]=desc&includeFutureUpdates=0" +
+        val url = "$DEX/manga/$mangaId/feed?limit=100&translatedLanguage[]=en&order[chapter]=desc" +
+            "&includeExternalUrl=0&includeEmptyPages=0&includeUnavailable=0&includeFuturePublishAt=0" +
             "&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica"
         val arr = getJson(url).optJSONArray("data") ?: JSONArray()
         val out = ArrayList<Chapter>()
@@ -326,8 +341,8 @@ object MangaApi {
         if (p.isBlank()) p = o.str("largeImage")
         if (p.isBlank()) return null
         val full = if (p.startsWith("http")) p else if (p.startsWith("/")) "$ATSU$p" else "$ATSU/static/$p"
-        // Atsumaru moved its static CDN from atsu.moe to cdn.atsu.moe (atsu.moe answers 410 Gone).
-        return full.replace("//atsu.moe/", "//cdn.atsu.moe/")
+        // Also rewrites atsu.moe -> cdn.atsu.moe (atsu.moe answers 410 Gone).
+        return sanitizeImageUrl(full, ATSU)
     }
 
     private fun atsuAuthors(o: JSONObject): String {
@@ -513,9 +528,7 @@ object MangaApi {
         val urls = ArrayList<String>()
         for (i in 0 until pages.length()) {
             val img = pages.getJSONObject(i).str("image")
-            if (img.isNotBlank()) {
-                urls.add(if (img.startsWith("http")) img else if (img.startsWith("/")) "$ATSU$img" else "$ATSU/$img")
-            }
+            sanitizeImageUrl(img, ATSU)?.let { urls.add(it) }
         }
         return ChapterPages(urls)
     }
@@ -546,7 +559,7 @@ object MangaApi {
         return Manga(
             id = slug,
             title = o.str("title").ifBlank { "Untitled" },
-            coverUrl = cover.ifBlank { null },
+            coverUrl = sanitizeImageUrl(cover, OMEGA),
             description = o.str("description"),
             year = o.str("releaseYear").toIntOrNull(),
             status = omegaStatus(o.str("status")),
@@ -641,7 +654,7 @@ object MangaApi {
         val urls = ArrayList<String>()
         for (i in 0 until imgs.length()) {
             val u = imgs.optString(i)
-            if (u.isNotBlank()) urls.add(u)
+            sanitizeImageUrl(u, OMEGA)?.let { urls.add(it) }
         }
         return ChapterPages(urls)
     }

@@ -91,3 +91,22 @@ fun refererFor(url: String?): String {
         ""
     }
 }
+
+
+/**
+ * Normalises an image URL scraped from any source: trims it, turns `//host/...` into `https://host/...`,
+ * resolves `/path` against [base], and rewrites the retired Atsu host to cdn.atsu.moe.
+ */
+fun sanitizeImageUrl(raw: String?, base: String): String? {
+    val u = raw?.trim().orEmpty()
+    if (u.isEmpty()) return null
+    val b = base.trimEnd('/')
+    var full = when {
+        u.startsWith("http://") || u.startsWith("https://") -> u
+        u.startsWith("//") -> "https:$u"
+        u.startsWith("/") -> "$b$u"
+        else -> "$b/$u"
+    }
+    if (full.contains("//atsu.moe/")) full = full.replace("//atsu.moe/", "//cdn.atsu.moe/")
+    return full
+}

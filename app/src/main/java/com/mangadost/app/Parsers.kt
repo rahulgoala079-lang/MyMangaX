@@ -193,19 +193,8 @@ object KotatsuBridge {
     }
 
     /** Turns protocol-relative / relative parser cover URLs into absolute https URLs. */
-    private fun normalizeCoverUrl(raw: String?, domain: String): String? {
-        val u = raw?.trim().orEmpty()
-        if (u.isEmpty()) return null
-        var full = when {
-            u.startsWith("http://") || u.startsWith("https://") -> u
-            u.startsWith("//") -> "https:$u"
-            u.startsWith("/") -> "https://$domain$u"
-            else -> "https://$domain/$u"
-        }
-        // Atsumaru moved its static CDN from atsu.moe to cdn.atsu.moe.
-        if (full.contains("//atsu.moe/")) full = full.replace("//atsu.moe/", "//cdn.atsu.moe/")
-        return full
-    }
+    private fun normalizeCoverUrl(raw: String?, domain: String): String? =
+        sanitizeImageUrl(raw, "https://$domain")
 
     private fun statusOf(state: MangaState?): String = when (state) {
         MangaState.ONGOING -> "ongoing"
@@ -223,7 +212,7 @@ object KotatsuBridge {
 
     private fun toManga(m: KtManga, sourceId: String): Manga = Manga(
         id = URLEncoder.encode(m.url, "UTF-8"),
-        title = m.title.ifBlank { "Untitled" },
+        title = m.title.ifBlank { m.altTitles.firstOrNull { it.isNotBlank() } ?: "Untitled" },
         coverUrl = normalizeCoverUrl(m.coverUrl ?: m.largeCoverUrl, parserOf(sourceId).domain),
         description = m.description.orEmpty(),
         year = null,
@@ -327,7 +316,7 @@ object KotatsuBridge {
             // MangaPage.url is often an indirect reference — resolve it with the parser,
             // falling back to the raw url when the parser cannot resolve it.
             val resolved = runCatching { p.getPageUrl(pg) }.getOrElse { pg.url }
-            if (resolved.isNotBlank()) urls.add(resolved)
+            sanitizeImageUrl(resolved, "https://${p.domain}")?.let { urls.add(it) }
         }
         return ChapterPages(urls)
     }

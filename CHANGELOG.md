@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.2.8 — cover URLs, MangaDex feed, shared sanitizer
+- Shared `sanitizeImageUrl(raw, base)` helper used for kotatsu cover + page URLs, Atsu covers/pages and Omega
+  covers/pages (`//host/...` → `https://...`, `/path` → base + path, `atsu.moe` → `cdn.atsu.moe`).
+- Dynamic Referer on all image requests: `https://mangadex.org/` for MangaDex CDN hosts, `https://atsu.moe/`
+  for Atsu, otherwise the image host itself (hotlink protection).
+- MangaDex feed now sends `includeExternalUrl=0&includeEmptyPages=0&includeUnavailable=0&includeFuturePublishAt=0`
+  so external / empty / unavailable chapters no longer appear ("Chapter not available").
+- Titles fall back to altTitles (kotatsu-parsers and MangaDex) before "Untitled".
+- Version 2.2.8 (versionCode 228).
+
 ## v2.2.7 — cover images
 - kotatsu-parsers covers are normalised: `//host/...` → `https://host/...`, `/path` → `https://{parser.domain}/path`,
   and `atsu.moe` → `cdn.atsu.moe`; blank `coverUrl` falls back to `largeCoverUrl`.
