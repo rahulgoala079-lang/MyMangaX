@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.3.6 — kotatsu-parsers page loading
+- Chapter pages of kotatsu-parsers sources are resolved in parallel (6 at a time) instead of one by one:
+  gallery parsers (HentaiFox, NHentai, …) fetch the page HTML for every page, so a 30-page chapter used to
+  make 30 sequential requests and sit on "loading" until the 60s guard fired.
+- Version 2.3.6 (versionCode 236).
+
 ## v2.3.5 — MangaDex covers, full Atsu chapter list
 - All MangaDex hosts (api, uploads CDN, *.mangadex.network) now use the app User-Agent without a Referer,
   same as the API fix — the browser-like headers were making the CDN answer with a Cloudflare challenge

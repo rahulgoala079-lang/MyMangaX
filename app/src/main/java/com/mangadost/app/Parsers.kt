@@ -19,6 +19,12 @@ import org.koitharu.kotatsu.parsers.model.MangaListFilter
 import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.parsers.model.MangaSource
 import org.koitharu.kotatsu.parsers.model.MangaState
+import org.koitharu.kotatsu.parsers.model.MangaPage
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import org.koitharu.kotatsu.parsers.model.SortOrder
 import org.koitharu.kotatsu.parsers.model.Manga as KtManga
 import org.koitharu.kotatsu.parsers.model.MangaChapter as KtChapter
@@ -391,19 +397,32 @@ object KotatsuBridge {
         val p = parserOf(sourceId)
         val found = findChapter(sourceId, p, chapterId) ?: throw RuntimeException("Chapter not found")
         val pages = p.getPages(found.second)
-        val urls = ArrayList<String>()
-        for (pg in pages) {
-            // MangaPage.url is often an indirect reference — resolve it with the parser,
-            // falling back to the raw url when the parser cannot resolve it.
-            val resolved = runCatching { p.getPageUrl(pg) }.getOrElse { pg.url }
-            sanitizeImageUrl(resolved, "https://${p.domain}")?.let { urls.add(it) }
-        }
+        val urls = ArrayList<String>(resolvePages(p, pages))
         if (urls.isEmpty()) {
             // Fallback for sources whose parser returned nothing: scrape the chapter page HTML ourselves.
             val chapterUrl = chapterPageUrl(sourceId, chapterId)
             if (chapterUrl != null) urls.addAll(scrapePages(chapterUrl))
         }
         return ChapterPages(urls)
+    }
+
+    /**
+     * MangaPage.url is often an indirect reference that has to be resolved with the parser
+     * (gallery parsers fetch the page HTML for it - one request per page). Resolve them in
+     * parallel with a small concurrency cap instead of one by one, which used to make adult
+     * sources hang on "loading pages" for a minute.
+     */
+    private suspend fun resolvePages(p: MangaParser, pages: List<MangaPage>): List<String> = coroutineScope {
+        val permits = Semaphore(6)
+        val base = "https://${p.domain}"
+        pages.map { pg ->
+            async {
+                permits.withPermit {
+                    val resolved = runCatching { p.getPageUrl(pg) }.getOrElse { pg.url }
+                    sanitizeImageUrl(resolved, base)
+                }
+            }
+        }.awaitAll().filterNotNull()
     }
 
     /** Scrapes a chapter page for images, honouring lazy-load attributes in priority order. */
