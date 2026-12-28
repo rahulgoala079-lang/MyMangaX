@@ -1,0 +1,48 @@
+package com.mangadost.app
+
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import coil.ImageLoader
+import coil.decode.DecodeResult
+import coil.decode.Decoder
+import coil.fetch.SourceResult
+import coil.request.Options
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.aomedia.avif.android.AvifDecoder
+import java.nio.ByteBuffer
+
+/**
+ * Coil decoder for AVIF images. Atsu chapter pages are served as .avif, which Android's
+ * BitmapFactory cannot decode on older releases - Google's AOM AVIF decoder handles them everywhere.
+ */
+class AvifImageDecoderFactory : Decoder.Factory {
+    override fun create(result: SourceResult, options: Options, imageLoader: ImageLoader): Decoder? {
+        val mime = result.mimeType ?: return null
+        if (!mime.contains("avif", ignoreCase = true)) return null
+        return AvifImageDecoder(result, options)
+    }
+}
+
+private class AvifImageDecoder(
+    private val result: SourceResult,
+    private val options: Options,
+) : Decoder {
+
+    override suspend fun decode(): DecodeResult? = withContext(Dispatchers.IO) {
+        try {
+            val bytes = result.source.source().readByteArray()
+            // The AOM decoder needs a direct ByteBuffer.
+            val buffer = ByteBuffer.allocateDirect(bytes.size)
+            buffer.put(bytes)
+            buffer.flip()
+            val decoder = AvifDecoder.create(buffer) ?: return@withContext null
+            val bitmap = Bitmap.createBitmap(decoder.width, decoder.height, Bitmap.Config.ARGB_8888)
+            val ok = decoder.nextFrame(bitmap)
+            decoder.release()
+            if (!ok) null else DecodeResult(BitmapDrawable(options.context.resources, bitmap), false)
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
