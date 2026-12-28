@@ -14,6 +14,7 @@ import org.koitharu.kotatsu.parsers.bitmap.Bitmap as KtBitmap
 import org.koitharu.kotatsu.parsers.bitmap.Rect as KtRect
 import org.koitharu.kotatsu.parsers.config.ConfigKey
 import org.koitharu.kotatsu.parsers.config.MangaSourceConfig
+import org.koitharu.kotatsu.parsers.model.ContentRating
 import org.koitharu.kotatsu.parsers.model.MangaListFilter
 import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.parsers.model.MangaSource
@@ -128,9 +129,51 @@ object KotatsuSources {
 
     fun togglePin(ctx: Context, name: String) {
         if (pinned.contains(name)) pinned.remove(name) else pinned.add(name)
+        persist(ctx)
+    }
+
+    fun pin(ctx: Context, name: String) {
+        if (!pinned.contains(name)) {
+            pinned.add(name)
+            persist(ctx)
+        }
+    }
+
+    fun unpin(ctx: Context, name: String) {
+        pinned.remove(name)
+        persist(ctx)
+    }
+
+    fun moveUp(name: String) {
+        val i = pinned.indexOf(name)
+        if (i > 0) {
+            val tmp = pinned[i - 1]
+            pinned[i - 1] = pinned[i]
+            pinned[i] = tmp
+        }
+    }
+
+    fun moveDown(name: String) {
+        val i = pinned.indexOf(name)
+        if (i >= 0 && i < pinned.size - 1) {
+            val tmp = pinned[i + 1]
+            pinned[i + 1] = pinned[i]
+            pinned[i] = tmp
+        }
+    }
+
+    fun persist(ctx: Context) {
         val arr = JSONArray()
         for (x in pinned) arr.put(x)
         ctx.getSharedPreferences("kotatsu_sources", Context.MODE_PRIVATE).edit().putString("pinned", arr.toString()).apply()
+    }
+
+    /** Heuristic NSFW source name detection (used when "Disable NSFW" is on). */
+    private val nsfwWords = listOf("eros", "hentai", "porn", "nsfw", "18", "adult", "sexy", "yaoi", "yuri", "smut", "lewd", "doujin")
+
+    fun isNsfwSource(name: String): Boolean {
+        val lower = label(name).lowercase() + " " + name.lowercase()
+        return nsfwWords.any { lower.contains(it) }
     }
 }
 
@@ -172,6 +215,7 @@ object KotatsuBridge {
         source = sourceId,
         authors = m.authors.joinToString(", "),
         chapters = m.chapters?.size,
+        adult = m.contentRating == ContentRating.ADULT,
     )
 
     private fun buildManga(p: MangaParser, url: String): KtManga = KtManga(

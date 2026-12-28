@@ -22,6 +22,7 @@ data class Manga(
     val source: String = Sources.MANGADEX,
     val authors: String = "",
     val chapters: Int? = null,
+    val adult: Boolean = false,
 )
 
 data class Chapter(
@@ -34,6 +35,19 @@ data class Chapter(
 )
 
 data class ChapterPages(val urls: List<String>)
+
+/** App-wide NSFW flags, loaded from Prefs on start and updated by the Settings screen. */
+object Nsfw {
+    var hideAdult: Boolean = false
+    var incognito: String = "ask"
+
+    fun load(ctx: android.content.Context) {
+        hideAdult = Prefs.bool(ctx, "nsfw_disable", false)
+        incognito = Prefs.str(ctx, "nsfw_incognito", "ask")
+    }
+
+    fun filter(list: List<Manga>): List<Manga> = if (hideAdult) list.filter { !it.adult } else list
+}
 
 object Sources {
     const val ALL = "all"
@@ -159,6 +173,7 @@ object MangaApi {
             source = Sources.MANGADEX,
             authors = authorNames.joinToString(", "),
             chapters = lastChapter,
+            adult = attrs.str("contentRating") == "erotica" || attrs.str("contentRating") == "pornographic",
         )
     }
 
@@ -314,6 +329,7 @@ object MangaApi {
         source = Sources.ATSU,
         authors = atsuAuthors(o),
         chapters = if (o.isNull("chapterCount")) null else o.optInt("chapterCount").takeIf { it > 0 },
+        adult = o.optBoolean("isAdult", false),
     )
 
     private fun atsuHits(j: JSONObject): List<Manga> {
@@ -353,12 +369,12 @@ object MangaApi {
         if (filters.isNotEmpty()) {
             val filterBy = URLEncoder.encode(filters.joinToString(" && "), "UTF-8")
             val url = "$ATSU/collections/manga/documents/search?q=*&limit=$limit&query_by=title&filter_by=$filterBy" +
-                "&include_fields=id,title,poster,status,year,synopsis,authors,chapterCount"
+                "&include_fields=id,title,poster,status,year,synopsis,authors,chapterCount,isAdult"
             return atsuHits(getJson(url))
         }
         if (sort == "completed") {
             val url = "$ATSU/collections/manga/documents/search?q=*&limit=$limit&query_by=title" +
-                "&filter_by=status:=Completed&include_fields=id,title,poster,status,year,synopsis,authors,chapterCount"
+                "&filter_by=status:=Completed&include_fields=id,title,poster,status,year,synopsis,authors,chapterCount,isAdult"
             return atsuHits(getJson(url))
         }
         val path = if (sort == "latest") "recentlyUpdated" else "popular"
@@ -377,7 +393,7 @@ object MangaApi {
     private suspend fun atsuSearch(query: String, limit: Int = 24): List<Manga> {
         val q = URLEncoder.encode(query, "UTF-8")
         val url = "$ATSU/collections/manga/documents/search?q=$q&limit=$limit" +
-            "&query_by=title,englishTitle,otherNames,authors&include_fields=id,title,poster,status,year,synopsis,authors,chapterCount"
+            "&query_by=title,englishTitle,otherNames,authors&include_fields=id,title,poster,status,year,synopsis,authors,chapterCount,isAdult"
         return atsuHits(getJson(url))
     }
 
@@ -396,7 +412,7 @@ object MangaApi {
         try {
             val filter = URLEncoder.encode("id:=$id", "UTF-8")
             val j = getJson("$ATSU/collections/manga/documents/search?q=*&limit=1&query_by=title" +
-                "&filter_by=$filter&include_fields=id,title,poster,status,year,synopsis,authors,chapterCount")
+                "&filter_by=$filter&include_fields=id,title,poster,status,year,synopsis,authors,chapterCount,isAdult")
             val doc = j.optJSONArray("hits")?.optJSONObject(0)?.optJSONObject("document")
             if (doc != null) {
                 if (title.isBlank()) title = doc.str("title")
@@ -516,6 +532,7 @@ object MangaApi {
             source = Sources.OMEGA,
             authors = o.str("author"),
             chapters = if (o.isNull("chaptersCount")) null else o.optInt("chaptersCount"),
+            adult = o.optBoolean("isAdult", false) || o.str("rating").equals("nsfw", true),
         )
     }
 
@@ -667,20 +684,26 @@ object MangaApi {
         interleave(lists)
     }
 
-    suspend fun browse(source: String, sort: String, limit: Int = 24, genre: String? = null, status: String? = null): List<Manga> = when {
-        source == Sources.ALL -> browseAll(sort, limit, genre, status)
-        source == Sources.ATSU -> atsuBrowse(sort, limit, genre, status)
-        source == Sources.OMEGA -> omegaBrowse(sort, limit, genre, status)
-        Sources.isKotatsu(source) -> KotatsuBridge.browse(source, sort, limit, genre, status)
-        else -> dexBrowse(sort, limit, genre, status)
+    suspend fun browse(source: String, sort: String, limit: Int = 24, genre: String? = null, status: String? = null): List<Manga> {
+        val list = when {
+            source == Sources.ALL -> browseAll(sort, limit, genre, status)
+            source == Sources.ATSU -> atsuBrowse(sort, limit, genre, status)
+            source == Sources.OMEGA -> omegaBrowse(sort, limit, genre, status)
+            Sources.isKotatsu(source) -> KotatsuBridge.browse(source, sort, limit, genre, status)
+            else -> dexBrowse(sort, limit, genre, status)
+        }
+        return Nsfw.filter(list)
     }
 
-    suspend fun search(source: String, query: String): List<Manga> = when {
-        source == Sources.ALL -> searchAll(query)
-        source == Sources.ATSU -> atsuSearch(query, 24)
-        source == Sources.OMEGA -> omegaSearch(query, 24)
-        Sources.isKotatsu(source) -> KotatsuBridge.search(source, query)
-        else -> dexSearch(query)
+    suspend fun search(source: String, query: String): List<Manga> {
+        val list = when {
+            source == Sources.ALL -> searchAll(query)
+            source == Sources.ATSU -> atsuSearch(query, 24)
+            source == Sources.OMEGA -> omegaSearch(query, 24)
+            Sources.isKotatsu(source) -> KotatsuBridge.search(source, query)
+            else -> dexSearch(query)
+        }
+        return Nsfw.filter(list)
     }
 
     suspend fun manga(source: String, id: String): Manga = when {

@@ -3,6 +3,7 @@ package com.mangadost.app.ui.screens
 import android.content.Context
 import android.os.StatFs
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -117,8 +118,8 @@ fun ValueRow(title: String, value: String, onClick: (() -> Unit)? = null) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.padding(vertical = 10.dp) else Modifier.padding(vertical = 10.dp))
-            .let { if (onClick != null) it else it },
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 10.dp),
     ) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
         if (value.isNotBlank()) {
@@ -214,22 +215,140 @@ fun AppearanceSettingsScreen(nav: NavHostController) {
 
 @Composable
 fun MangaSourcesSettingsScreen(nav: NavHostController) {
+    val ctx = LocalContext.current
     val total = remember { KotatsuSources.all().size }
     val pinned = KotatsuSources.pinned.size
+    var sortDialog by remember { mutableStateOf(false) }
+    var incognitoDialog by remember { mutableStateOf(false) }
+    var sortOrder by remember { mutableStateOf(Prefs.str(ctx, "sources_sort", "manual")) }
+    var incognito by remember { mutableStateOf(Prefs.str(ctx, "nsfw_incognito", "ask")) }
+    var nsfwOff by remember { mutableStateOf(Prefs.bool(ctx, "nsfw_disable", false)) }
+
     SettingsPage("Manga sources", nav) {
-        ValueRow("Sorting order", "Manual")
+        ValueRow(
+            title = "Sorting order",
+            value = sortLabel(sortOrder),
+            onClick = { sortDialog = true },
+        )
         PrefSwitch("Show in grid view", "", "sources_grid", true)
-        ValueRow("Manage sources", "$pinned of $total on — tap to open the source list", onClick = { nav.navigate("sources") })
+        ValueRow(
+            title = "Manage sources",
+            value = "$pinned items",
+            onClick = { nav.navigate("settings/manage-sources") },
+        )
         PrefSwitch("Enable all manga sources", "All available manga sources will be enabled permanently", "enable_all_sources")
-        ValueRow("Sources catalog", "Available: $total", onClick = { nav.navigate("sources") })
+        ValueRow(
+            title = "Sources catalog",
+            value = "Available: $total",
+            onClick = { nav.navigate("settings/sources-catalog") },
+        )
         Divider()
-        PrefSwitch("Disable NSFW", "Disable NSFW sources and hide adult manga from lists", "nsfw_disable")
-        ValueRow("Incognito mode for NSFW manga", "Ask every time")
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Disable NSFW", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Disable NSFW sources and hide adult manga from lists if possible",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = nsfwOff, onCheckedChange = {
+                nsfwOff = it
+                Prefs.setBool(ctx, "nsfw_disable", it)
+                com.mangadost.app.Nsfw.hideAdult = it
+            })
+        }
+        ValueRow(
+            title = "Incognito mode for NSFW manga",
+            value = incognitoLabel(incognito),
+            onClick = { incognitoDialog = true },
+        )
         PrefSwitch("Highlight dangerous genres", "Highlight genres that may be inappropriate for most users", "dangerous_genres", true)
         PrefSwitch("Choose mirror automatically", "Automatically switch domains for manga sources on errors", "auto_mirror")
         PrefSwitch("Handle links", "Handle manga links from external applications (e.g. web browser)", "handle_links", true)
         Spacer(Modifier.height(24.dp))
     }
+
+    if (sortDialog) {
+        ChoiceDialog(
+            title = "Sorting order",
+            options = listOf("name" to "Name", "popular" to "Popular", "manual" to "Manual", "last_used" to "Last used"),
+            selected = sortOrder,
+            onSelect = {
+                sortOrder = it
+                Prefs.setStr(ctx, "sources_sort", it)
+                sortDialog = false
+            },
+            onDismiss = { sortDialog = false },
+        )
+    }
+    if (incognitoDialog) {
+        ChoiceDialog(
+            title = "Incognito mode for NSFW manga",
+            options = listOf("enable" to "Enable", "ask" to "Ask every time", "disable" to "Disable"),
+            selected = incognito,
+            onSelect = {
+                incognito = it
+                Prefs.setStr(ctx, "nsfw_incognito", it)
+                com.mangadost.app.Nsfw.incognito = it
+                incognitoDialog = false
+            },
+            onDismiss = { incognitoDialog = false },
+        )
+    }
+}
+
+private fun sortLabel(id: String): String = when (id) {
+    "name" -> "Name"
+    "popular" -> "Popular"
+    "last_used" -> "Last used"
+    else -> "Manual"
+}
+
+private fun incognitoLabel(id: String): String = when (id) {
+    "enable" -> "Enable"
+    "disable" -> "Disable"
+    else -> "Ask every time"
+}
+
+@Composable
+private fun ChoiceDialog(
+    title: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                options.forEach { (id, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = { onSelect(id) })
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.RadioButton(
+                            selected = selected == id,
+                            onClick = { onSelect(id) },
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 // ------------------------------------------------------------------ Reader settings

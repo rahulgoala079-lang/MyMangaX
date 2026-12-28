@@ -95,6 +95,7 @@ import com.mangadost.app.Chapter
 import com.mangadost.app.ChapterPages
 import com.mangadost.app.Downloads
 import com.mangadost.app.History
+import com.mangadost.app.Nsfw
 import com.mangadost.app.LocalBooks
 import com.mangadost.app.LocalStore
 import com.mangadost.app.MangaApi
@@ -296,6 +297,8 @@ fun ReaderScreen(
 
                     LaunchedEffect(currentPage, chapterId) {
                         val m = mangaRes.data ?: return@LaunchedEffect
+                        // Incognito mode for NSFW manga: do not record reading history.
+                        if (m.adult && Nsfw.incognito != "disable") return@LaunchedEffect
                         val label = chapRes.data?.let { chapterLabel(it) } ?: ""
                         History.touch(ctx, m, chapterId, label, currentPage, count)
                     }

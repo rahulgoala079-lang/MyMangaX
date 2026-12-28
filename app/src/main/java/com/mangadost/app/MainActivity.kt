@@ -21,6 +21,8 @@ import com.mangadost.app.ui.screens.ReaderScreen
 import com.mangadost.app.ui.screens.SearchScreen
 import com.mangadost.app.ui.screens.SettingsScreen
 import com.mangadost.app.ui.screens.SourcesScreen
+import com.mangadost.app.ui.screens.ManageSourcesScreen
+import com.mangadost.app.ui.screens.SourcesCatalogScreen
 import com.mangadost.app.ui.screens.AppearanceSettingsScreen
 import com.mangadost.app.ui.screens.BackupSettingsScreen
 import com.mangadost.app.ui.screens.DebugSettingsScreen
@@ -44,6 +46,7 @@ class MainActivity : ComponentActivity() {
         History.load(applicationContext)
         ReadLater.load(applicationContext)
         KotatsuSources.load(applicationContext)
+        Nsfw.load(applicationContext)
         ThemeState.mode = Prefs.theme(applicationContext)
         setContent { MangaDostTheme { MangaDostRoot() } }
     }
@@ -69,6 +72,8 @@ fun MangaDostRoot() {
         composable("settings/backup") { BackupSettingsScreen(nav) }
         composable("settings/about") { AboutSettingsScreen(nav) }
         composable("settings/debug") { DebugSettingsScreen(nav) }
+        composable("settings/manage-sources") { ManageSourcesScreen(nav) }
+        composable("settings/sources-catalog") { SourcesCatalogScreen(nav) }
         composable("local") { LocalScreen(nav) }
         composable("bookmarks") { BookmarksScreen(nav) }
         composable("downloads") { DownloadsScreen(nav) }
