@@ -51,6 +51,9 @@ import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import com.mangadost.app.VerifyState
+import com.mangadost.app.ReaderFlags
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -349,7 +352,22 @@ fun ReaderScreen(
         if (Sources.isKotatsu(source)) KotatsuBridge.chapterPageUrl(source, chapterId) else null
     }
     LaunchedEffect(chapterReferer) { PageReferer.current = chapterReferer }
-    DisposableEffect(Unit) { onDispose { PageReferer.current = null } }
+    DisposableEffect(Unit) {
+        onDispose {
+            PageReferer.current = null
+            ReaderFlags.incognito = false
+        }
+    }
+
+    // The captcha WebView closed: retry the pages load automatically.
+    var seenVerify by remember { mutableIntStateOf(VerifyState.counter) }
+    val verifyCounter = VerifyState.counter
+    LaunchedEffect(verifyCounter) {
+        if (verifyCounter != seenVerify) {
+            seenVerify = verifyCounter
+            attempt++
+        }
+    }
     val res = rememberApi("pages-$source-$chapterId-$attempt") {
         val local = Downloads.localPages(ctx, source, chapterId)
         when {
@@ -372,6 +390,7 @@ fun ReaderScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showChapters by remember { mutableStateOf(false) }
     var bookmarked by remember { mutableStateOf(Bookmarks.has(chapterId)) }
+    var captchaDismissed by remember { mutableStateOf(false) }
     var seek by remember { mutableStateOf<Float?>(null) }
 
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -404,10 +423,28 @@ fun ReaderScreen(
                 ErrorState(error, onRetry = { attempt++ })
                 val blocked = error.contains("403") || error.contains("503") ||
                     error.contains("Cloudflare", true) || error.contains("blocked", true)
-                if (blocked && chapterReferer != null) {
-                    TextButton(onClick = { nav.navigate("verify/${routeArg(chapterReferer)}") }) {
-                        Text("Verify in WebView")
+                if (blocked && !captchaDismissed) {
+                    if (chapterReferer != null) {
+                        TextButton(onClick = { nav.navigate("verify/${routeArg(chapterReferer)}") }) {
+                            Text("Verify in WebView")
+                        }
                     }
+                    AlertDialog(
+                        onDismissRequest = { captchaDismissed = true },
+                        title = { Text("Captcha required") },
+                        text = { Text("This source requires solving a captcha to continue") },
+                        confirmButton = {
+                            if (chapterReferer != null) {
+                                TextButton(onClick = {
+                                    captchaDismissed = true
+                                    nav.navigate("verify/${routeArg(chapterReferer)}")
+                                }) { Text("Solve") }
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { captchaDismissed = true }) { Text("Close") }
+                        },
+                    )
                 }
             }
             else -> {
@@ -426,6 +463,8 @@ fun ReaderScreen(
 
                     LaunchedEffect(currentPage, chapterId) {
                         val m = mangaRes.data ?: return@LaunchedEffect
+                        // Incognito reading: never record history / progress.
+                        if (ReaderFlags.incognito) return@LaunchedEffect
                         // Incognito mode for NSFW manga: do not record reading history.
                         if (m.adult && Nsfw.incognito != "disable") return@LaunchedEffect
                         val label = chapRes.data?.let { chapterLabel(it) } ?: ""

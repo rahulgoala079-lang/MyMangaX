@@ -241,7 +241,7 @@ object KotatsuBridge {
         s
     }
 
-    suspend fun browse(sourceId: String, sort: String, limit: Int, genre: String?, status: String?): List<Manga> {
+    suspend fun browse(sourceId: String, sort: String, limit: Int, genre: String?, status: String?, page: Int = 1): List<Manga> {
         val p = parserOf(sourceId)
         val orders = p.availableSortOrders
         val order = when {
@@ -252,7 +252,8 @@ object KotatsuBridge {
         }
         val states = if (status == "completed") setOf(MangaState.FINISHED) else emptySet()
         val filter = MangaListFilter(states = states)
-        return p.getList(offset = 0, order = order, filter = filter).map { toManga(it, sourceId) }
+        val offset = (page - 1).coerceAtLeast(0) * limit
+        return p.getList(offset = offset, order = order, filter = filter).map { toManga(it, sourceId) }
     }
 
     suspend fun search(sourceId: String, query: String): List<Manga> {

@@ -134,3 +134,16 @@ object PageReferer {
     @Volatile
     var current: String? = null
 }
+
+
+/** Reader-wide flags set by the details screen before navigating to the reader. */
+object ReaderFlags {
+    /** Incognito reading: do not record history / progress. */
+    @Volatile
+    var incognito: Boolean = false
+}
+
+/** Bumped when the WebView captcha solver closes, so the screen that opened it can retry. */
+object VerifyState {
+    var counter by androidx.compose.runtime.mutableIntStateOf(0)
+}

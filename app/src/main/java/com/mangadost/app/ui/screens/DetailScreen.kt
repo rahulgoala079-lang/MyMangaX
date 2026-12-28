@@ -17,6 +17,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import com.mangadost.app.ReaderFlags
+import com.mangadost.app.Prefs
+import androidx.compose.ui.window.Dialog
+import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.List
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -104,6 +116,9 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
     var readLater by remember { mutableStateOf(ReadLater.has(source, id)) }
     var ascending by remember { mutableStateOf(true) }
     var expanded by remember { mutableStateOf(false) }
+    var readMode by remember { mutableStateOf(Prefs.str(ctx, "detail_read_mode", "read")) }
+    var showChaptersSheet by remember { mutableStateOf(false) }
+    var showGridOverview by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
     val collapsed by remember {
@@ -184,6 +199,30 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
             )
+        },
+        bottomBar = {
+            val mm = m
+            if (mm != null) {
+                DetailBottomBar(
+                    readMode = readMode,
+                    canRead = nextChapter != null,
+                    saved = saved,
+                    onChapters = { showChaptersSheet = true },
+                    onGrid = { showGridOverview = true },
+                    onBookmark = {
+                        Library.toggle(ctx, mm)
+                        saved = Library.isSaved(id)
+                    },
+                    onRead = {
+                        ReaderFlags.incognito = readMode == "incognito"
+                        nextChapter?.let { nav.navigate("reader/$source/${routeArg(id)}/${routeArg(it.id)}") }
+                    },
+                    onReadModeChange = { mode ->
+                        readMode = mode
+                        Prefs.setStr(ctx, "detail_read_mode", mode)
+                    },
+                )
+            }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -327,6 +366,152 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showChaptersSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showChaptersSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Text(
+                text = "Chapters (${ordered.size})",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                itemsIndexed(shown, key = { index, ch -> "sheet_${ch.id}_$index" }) { _, c ->
+                    ChapterItem(
+                        chapter = c,
+                        read = readIds.contains(c.id),
+                        current = c.id == history?.chapterId,
+                        onOpen = {
+                            showChaptersSheet = false
+                            ReaderFlags.incognito = readMode == "incognito"
+                            nav.navigate("reader/$source/${routeArg(id)}/${routeArg(c.id)}")
+                        },
+                        onDownload = { Downloads.download(ctx, source, id, c) },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showGridOverview) {
+        Dialog(onDismissRequest = { showGridOverview = false }) {
+            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Chapter overview", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(10.dp))
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(5),
+                        modifier = Modifier.fillMaxWidth().height(320.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        itemsIndexed(shown, key = { index, ch -> "grid_${ch.id}_$index" }) { _, c ->
+                            val label = c.chapter.ifBlank { c.title }.ifBlank { "?" }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (readIds.contains(c.id)) MaterialTheme.colorScheme.surfaceVariant
+                                        else MaterialTheme.colorScheme.primaryContainer
+                                    )
+                                    .clickable {
+                                        showGridOverview = false
+                                        ReaderFlags.incognito = readMode == "incognito"
+                                        nav.navigate("reader/$source/${routeArg(id)}/${routeArg(c.id)}")
+                                    }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailBottomBar(
+    readMode: String,
+    canRead: Boolean,
+    saved: Boolean,
+    onChapters: () -> Unit,
+    onGrid: () -> Unit,
+    onBookmark: () -> Unit,
+    onRead: () -> Unit,
+    onReadModeChange: (String) -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 3.dp,
+        shadowElevation = 10.dp,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onChapters) {
+                    Icon(Icons.Default.List, contentDescription = "Chapters")
+                }
+                IconButton(onClick = onGrid) {
+                    Icon(Icons.Default.Menu, contentDescription = "Chapter overview")
+                }
+                IconButton(onClick = onBookmark) {
+                    Icon(
+                        imageVector = if (saved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = "Bookmark",
+                        tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    onClick = onRead,
+                    enabled = canRead,
+                    shape = RoundedCornerShape(topStart = 50, bottomStart = 50, topEnd = 0, bottomEnd = 0),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (readMode == "incognito") "Incognito" else "Read")
+                }
+                Box {
+                    OutlinedButton(
+                        onClick = { menu = true },
+                        shape = RoundedCornerShape(topEnd = 50, bottomEnd = 50, topStart = 0, bottomStart = 0),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
+                    ) {
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Reading mode")
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Read") },
+                            onClick = { onReadModeChange("read"); menu = false },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Incognito") },
+                            onClick = { onReadModeChange("incognito"); menu = false },
+                        )
                     }
                 }
             }

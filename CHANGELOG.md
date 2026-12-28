@@ -1,5 +1,17 @@
 # Changelog
 
+## v3.0.0 — Kotatsu-style UX
+- Explore: endless pagination — next page loads when you scroll within 6 cards of the bottom, duplicates are
+  dropped, a bottom spinner shows while loading; page state resets on source / sort / filter change.
+  (MangaDex offset, Atsu Typesense page / home offset, Omega page, kotatsu-parsers getList offset.)
+- Details: docked bottom action bar with drag handle — Chapters list (bottom sheet), Chapter overview grid
+  (dialog), Bookmark toggle (filled/outlined), and a split Read / Incognito button with a dropdown to switch
+  mode. Incognito reading does not record history.
+- Captcha solver dialog: on HTTP 403/503 or Cloudflare HTML the reader shows "This source requires solving a
+  captcha to continue" with Close / Solve; the WebView uses the same User-Agent, JS + DOM storage, shares
+  CookieManager cookies with OkHttp, closes itself once cf_clearance is captured (or via Done) and retries.
+- Version 3.0.0 (versionCode 240).
+
 ## v2.3.9 — kotatsu chapters open instantly
 - Kotatsu-style lazy page resolution: for kotatsu-parsers sources the reader now gets the page list
   immediately and each page image URL resolves in the background (4 at a time) into a snapshot list.

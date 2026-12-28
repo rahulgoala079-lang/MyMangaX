@@ -19,6 +19,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import com.mangadost.app.VerifyState
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -41,6 +43,15 @@ import androidx.navigation.NavHostController
 fun WebVerifyScreen(nav: NavHostController, pageUrl: String) {
     var progress by remember { mutableStateOf(0) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var solved by remember { mutableStateOf(false) }
+
+    val finish: () -> Unit = {
+        VerifyState.counter++
+        nav.popBackStack()
+    }
+    val onSolved: () -> Unit = {
+        if (solved) finish()
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -48,7 +59,7 @@ fun WebVerifyScreen(nav: NavHostController, pageUrl: String) {
             TopAppBar(
                 title = { Text("Verify in WebView", style = MaterialTheme.typography.titleMedium) },
                 navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
+                    IconButton(onClick = finish) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -56,6 +67,7 @@ fun WebVerifyScreen(nav: NavHostController, pageUrl: String) {
                     IconButton(onClick = { webView?.reload() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Reload")
                     }
+                    TextButton(onClick = finish) { Text("Done") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
@@ -71,6 +83,14 @@ fun WebVerifyScreen(nav: NavHostController, pageUrl: String) {
             if (progress in 1..99) {
                 LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
             }
+            if (solved) {
+                Text(
+                    text = "Captcha solved — going back…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
@@ -82,7 +102,14 @@ fun WebVerifyScreen(nav: NavHostController, pageUrl: String) {
                         webViewClient = object : WebViewClient() {
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 try {
-                                    CookieManager.getInstance().flush()
+                                    val cm = CookieManager.getInstance()
+                                    cm.flush()
+                                    // cf_clearance captured -> the captcha is solved, go back and retry.
+                                    val cookie = cm.getCookie(url ?: pageUrl).orEmpty()
+                                    if (cookie.contains("cf_clearance")) {
+                                        solved = true
+                                        onSolved()
+                                    }
                                 } catch (e: Exception) {
                                     // ignore
                                 }

@@ -36,6 +36,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,8 +78,64 @@ fun ExploreScreen(nav: NavHostController) {
     var attempt by remember { mutableStateOf(0) }
     var sourceMenu by remember { mutableStateOf(false) }
 
-    val res = rememberApi("browse-$source-$sort-${filter.name}-$attempt") {
-        MangaApi.browse(source, sort, genre = filter.genre, status = filter.status)
+    // Infinite scrolling: page 1 on every source / sort / filter change, more pages near the bottom.
+    var items by remember { mutableStateOf<List<Manga>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var page by remember { mutableIntStateOf(1) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var endReached by remember { mutableStateOf(false) }
+
+    LaunchedEffect(source, sort, filter, attempt) {
+        items = emptyList()
+        page = 1
+        endReached = false
+        loadError = null
+        loading = true
+        try {
+            val list = withTimeoutOrNull(60_000L) {
+                withContext(Dispatchers.IO) {
+                    MangaApi.browse(source, sort, genre = filter.genre, status = filter.status, page = 1)
+                }
+            }
+            if (list == null) {
+                loadError = "Timed out after 60s. Check your connection and retry."
+            } else {
+                items = list
+                if (list.isEmpty()) endReached = true
+            }
+        } catch (e: Exception) {
+            loadError = e.message ?: "Network error"
+        }
+        loading = false
+    }
+
+    val loadMore: () -> Unit = {
+        if (!loadingMore && !loading && !endReached) {
+            loadingMore = true
+            scope.launch {
+                try {
+                    val next = page + 1
+                    val list = withTimeoutOrNull(60_000L) {
+                        withContext(Dispatchers.IO) {
+                            MangaApi.browse(source, sort, genre = filter.genre, status = filter.status, page = next)
+                        }
+                    }
+                    if (list == null || list.isEmpty()) {
+                        endReached = true
+                    } else {
+                        val seen = items.map { it.source + ":" + it.id }.toMutableSet()
+                        val fresh = list.filter { seen.add(it.source + ":" + it.id) }
+                        items = items + fresh
+                        page = next
+                        if (fresh.isEmpty()) endReached = true
+                    }
+                } catch (e: Exception) {
+                    endReached = true
+                }
+                loadingMore = false
+            }
+        }
     }
 
     val sourceOptions = listOf(Sources.ALL to "All sources") + Sources.labels
@@ -130,12 +188,11 @@ fun ExploreScreen(nav: NavHostController) {
         bottomBar = { MangaDostBottomBar(nav, "explore") },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            val error = res.error
             when {
-                res.loading -> LoadingGrid()
-                error != null -> ErrorState(error, onRetry = { attempt++ })
+                loading -> LoadingGrid()
+                loadError != null -> ErrorState(loadError, onRetry = { attempt++ })
                 else -> {
-                    val list = res.data ?: emptyList()
+                    val list = items
                     if (list.isEmpty()) {
                         EmptyState(
                             title = "No results found",
@@ -146,6 +203,8 @@ fun ExploreScreen(nav: NavHostController) {
                         MangaGrid(
                             mangas = list,
                             onOpen = { m -> nav.navigate("detail/${m.source}/${routeArg(m.id)}") },
+                            onLoadMore = loadMore,
+                            loadingMore = loadingMore,
                             header = {
                                 ExploreHeader(
                                     sort = sort,
