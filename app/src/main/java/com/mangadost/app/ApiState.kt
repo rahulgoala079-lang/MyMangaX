@@ -26,7 +26,7 @@ fun <T> rememberApi(key: Any?, load: suspend () -> T): ApiResult<T> {
         result = try {
             // Every source / parser / network call runs on IO with a hard 15s guard so the UI never freezes.
             val holder = arrayOfNulls<Any>(1)
-            val completed = withTimeoutOrNull(30_000L) {
+            val completed = withTimeoutOrNull(60_000L) {
                 withContext(Dispatchers.IO) { holder[0] = load() }
                 true
             } ?: false
@@ -34,7 +34,7 @@ fun <T> rememberApi(key: Any?, load: suspend () -> T): ApiResult<T> {
                 @Suppress("UNCHECKED_CAST")
                 ApiResult(data = holder[0] as T)
             } else {
-                ApiResult(error = "Timed out after 30s. Check your connection and retry.")
+                ApiResult(error = "Timed out after 60s. Check your connection and retry.")
             }
         } catch (e: CancellationException) {
             throw e

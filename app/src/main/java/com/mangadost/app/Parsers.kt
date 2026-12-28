@@ -207,7 +207,8 @@ object KotatsuBridge {
         title = "",
         altTitles = emptySet(),
         url = url,
-        publicUrl = url,
+        // Parsers often fetch details from manga.publicUrl, so it has to be absolute.
+        publicUrl = if (url.startsWith("http")) url else "https://${p.domain}/" + url.trimStart('/'),
         rating = 0f,
         contentRating = null,
         coverUrl = null,
@@ -258,16 +259,38 @@ object KotatsuBridge {
             .map { toManga(it, sourceId) }
     }
 
+    /** getDetails() is slow (it fetches the page + chapters); reuse it for a couple of minutes. */
+    private val detailsCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, KtManga>>()
+
+    private suspend fun details(p: MangaParser, sourceId: String, mangaUrl: String): KtManga {
+        val key = "$sourceId|$mangaUrl"
+        val now = System.currentTimeMillis()
+        val hit = detailsCache[key]
+        if (hit != null && now - hit.first < 120_000L) return hit.second
+        val full = p.getDetails(buildManga(p, mangaUrl))
+        detailsCache[key] = now to full
+        return full
+    }
+
+    /** Absolute page URL of a manga (used for the "Verify in WebView" flow). */
+    fun mangaPageUrl(sourceId: String, mangaId: String): String? = try {
+        val p = parserOf(sourceId)
+        val u = decode(mangaId)
+        if (u.startsWith("http")) u else "https://${p.domain}/" + u.trimStart('/')
+    } catch (e: Exception) {
+        null
+    }
+
     suspend fun manga(sourceId: String, id: String): Manga {
         val p = parserOf(sourceId)
-        val full = p.getDetails(buildManga(p, decode(id)))
+        val full = details(p, sourceId, decode(id))
         return toManga(full, sourceId)
     }
 
     suspend fun chapters(sourceId: String, mangaId: String): List<Chapter> {
         val p = parserOf(sourceId)
         val mangaUrl = decode(mangaId)
-        val full = p.getDetails(buildManga(p, mangaUrl))
+        val full = details(p, sourceId, mangaUrl)
         val list = full.chapters ?: emptyList()
         if (list.isNotEmpty()) return list.map { toChapter(it, mangaId) }
         // Madara themes load the chapter list over AJAX when the HTML list is empty.
@@ -320,11 +343,11 @@ object KotatsuBridge {
         }
     }
 
-    private suspend fun findChapter(p: MangaParser, chapterId: String): Pair<Chapter, KtChapter>? {
+    private suspend fun findChapter(sourceId: String, p: MangaParser, chapterId: String): Pair<Chapter, KtChapter>? {
         val parts = chapterId.split("|")
         val mangaUrl = decode(parts[0])
         val chapterUrl = decode(parts.getOrElse(1) { parts[0] })
-        val full = p.getDetails(buildManga(p, mangaUrl))
+        val full = details(p, sourceId, mangaUrl)
         val c = full.chapters?.firstOrNull { it.url == chapterUrl }
         if (c != null) return toChapter(c, parts[0]) to c
         // The chapter may have come from the Madara AJAX chapter list (absolute URL) - build it directly.
@@ -347,7 +370,7 @@ object KotatsuBridge {
 
     suspend fun chapter(sourceId: String, id: String): Chapter {
         val p = parserOf(sourceId)
-        val found = findChapter(p, id)
+        val found = findChapter(sourceId, p, id)
         return found?.first ?: Chapter(id = id, title = "", chapter = "", volume = "", pages = 0)
     }
 
@@ -366,7 +389,7 @@ object KotatsuBridge {
 
     suspend fun pages(sourceId: String, chapterId: String): ChapterPages {
         val p = parserOf(sourceId)
-        val found = findChapter(p, chapterId) ?: throw RuntimeException("Chapter not found")
+        val found = findChapter(sourceId, p, chapterId) ?: throw RuntimeException("Chapter not found")
         val pages = p.getPages(found.second)
         val urls = ArrayList<String>()
         for (pg in pages) {

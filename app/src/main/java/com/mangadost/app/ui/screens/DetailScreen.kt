@@ -74,6 +74,7 @@ import com.mangadost.app.History
 import com.mangadost.app.Library
 import com.mangadost.app.Manga
 import com.mangadost.app.MangaApi
+import com.mangadost.app.KotatsuBridge
 import com.mangadost.app.ReadLater
 import com.mangadost.app.Sources
 import com.mangadost.app.chapterLabel
@@ -290,6 +291,14 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                         TextButton(onClick = { attempt++ }) { Text("Retry") }
+                                        if (Sources.isKotatsu(source)) {
+                                            val verifyUrl = remember(source, id) { KotatsuBridge.mangaPageUrl(source, id) }
+                                            if (verifyUrl != null) {
+                                                TextButton(onClick = { nav.navigate("verify/${routeArg(verifyUrl)}") }) {
+                                                    Text("Verify in WebView")
+                                                }
+                                            }
+                                        }
                                     }
                                 } else {
                                     Text(

@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.3.4 — Kotatsu-parser speed & reliability
+- DNS is now system-first for every host, with DoH only as a fallback and 3s DoH timeouts — the DoH
+  round-trips on every new host were what made kotatsu-parsers (non-MangaDex) sources crawl and time out.
+- kotatsu-parsers details are built with an absolute `publicUrl` (parsers that fetch from publicUrl work again)
+  and `getDetails()` is cached for 2 minutes so the details + chapter list share one request.
+- UI load guard raised from 30s to 60s for slow parsers.
+- Details chapter error box now offers "Verify in WebView" for kotatsu sources (Cloudflare clearance).
+- Version 2.3.4 (versionCode 234).
+
 ## v2.3.3 — MangaDex unblocked, Atsu details cover, Omega chapters, speed
 - MangaDex API requests now use a plain app User-Agent without a Referer (browser-looking requests to
   api.mangadex.org triggered a Cloudflare HTML challenge) and an HTML response is retried once before erroring.

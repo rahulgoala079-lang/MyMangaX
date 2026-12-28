@@ -84,7 +84,12 @@ object AppNetwork {
     val cookieJar: CookieJar = SimpleCookieJar()
 
     private fun doh(url: String): DnsOverHttps = DnsOverHttps.Builder()
-        .client(OkHttpClient.Builder().build())
+        .client(
+            OkHttpClient.Builder()
+                .connectTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+        )
         .url(url.toHttpUrl())
         .bootstrapDnsHosts(InetAddress.getByName("1.1.1.1"), InetAddress.getByName("1.0.0.1"), InetAddress.getByName("8.8.8.8"))
         .build()
@@ -130,16 +135,10 @@ object AppNetwork {
         }
 
         private fun resolve(hostname: String): List<InetAddress> {
-            val h = hostname.lowercase()
-            val mangaDexHost = h.endsWith("mangadex.org") || h.endsWith("mangadex.network")
-            if (mangaDexHost) {
-                val sys = systemLookup(hostname)
-                if (sys.isNotEmpty()) return sys
-                return dohLookup(hostname)
-            }
-            val viaDoh = dohLookup(hostname)
-            if (viaDoh.isNotEmpty()) return viaDoh
-            return systemLookup(hostname)
+            // System DNS is instant; DoH only kicks in when the ISP resolver fails or is blocked.
+            val sys = systemLookup(hostname)
+            if (sys.isNotEmpty()) return sys
+            return dohLookup(hostname)
         }
     }
 
