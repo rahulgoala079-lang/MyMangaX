@@ -325,7 +325,9 @@ object MangaApi {
         if (p.isBlank()) p = o.str("image")
         if (p.isBlank()) p = o.str("largeImage")
         if (p.isBlank()) return null
-        return if (p.startsWith("http")) p else if (p.startsWith("/")) "$ATSU$p" else "$ATSU/static/$p"
+        val full = if (p.startsWith("http")) p else if (p.startsWith("/")) "$ATSU$p" else "$ATSU/static/$p"
+        // Atsumaru moved its static CDN from atsu.moe to cdn.atsu.moe (atsu.moe answers 410 Gone).
+        return full.replace("//atsu.moe/", "//cdn.atsu.moe/")
     }
 
     private fun atsuAuthors(o: JSONObject): String {

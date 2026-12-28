@@ -23,7 +23,7 @@ class MangaDostApp : Application(), ImageLoaderFactory {
         }
         .diskCache {
             DiskCache.Builder()
-                .directory(cacheDir.resolve("image_cache"))
+                .directory(cacheDir.resolve("image_cache_v2"))
                 .maxSizeBytes(256L * 1024 * 1024)
                 .build()
         }

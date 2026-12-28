@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.2.7 — cover images
+- kotatsu-parsers covers are normalised: `//host/...` → `https://host/...`, `/path` → `https://{parser.domain}/path`,
+  and `atsu.moe` → `cdn.atsu.moe`; blank `coverUrl` falls back to `largeCoverUrl`.
+- Atsu covers (built-in source) also point to `cdn.atsu.moe`.
+- Coil disk cache moved to `image_cache_v2` so stale failed entries are dropped after the update.
+- Failed cover URLs + exceptions are logged with the `MangaDostCover` tag.
+- Version 2.2.7 (versionCode 227).
+
 ## v2.2.6 — AVIF decode + MangaDex node fallbacks
 - AVIF decoder: detection now also matches `ftypmif1` and the `image/avif` mime type; decode uses
   `AvifDecoder.getInfo(...)` + `AvifDecoder.decode(directBuffer, bytes.size, bitmap)` with a direct ByteBuffer

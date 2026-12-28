@@ -97,7 +97,7 @@ fun MangaCover(
         when (val st = painter.state) {
             is AsyncImagePainter.State.Loading, is AsyncImagePainter.State.Empty -> ShimmerBox(Modifier.fillMaxSize())
             is AsyncImagePainter.State.Error -> {
-                android.util.Log.w("MangaDost", "Cover failed: $url — ${st.result.throwable}")
+                android.util.Log.e("MangaDostCover", "Failed: $url", st.result.throwable)
                 Box(
                 Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
