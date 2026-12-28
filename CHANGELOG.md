@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.3.5 — MangaDex covers, full Atsu chapter list
+- All MangaDex hosts (api, uploads CDN, *.mangadex.network) now use the app User-Agent without a Referer,
+  same as the API fix — the browser-like headers were making the CDN answer with a Cloudflare challenge
+  (blank covers).
+- Atsu chapter list now de-duplicates by chapter id instead of chapter number, so chapters uploaded by
+  several scanlators all show up (the list used to stop at the first one).
+- Atsu title fallback also checks `otherNames`.
+- Version 2.3.5 (versionCode 235).
+
 ## v2.3.4 — Kotatsu-parser speed & reliability
 - DNS is now system-first for every host, with DoH only as a fallback and 3s DoH timeouts — the DoH
   round-trips on every new host were what made kotatsu-parsers (non-MangaDex) sources crawl and time out.

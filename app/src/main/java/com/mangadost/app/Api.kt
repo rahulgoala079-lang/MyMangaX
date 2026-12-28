@@ -376,7 +376,9 @@ object MangaApi {
 
     private fun atsuParse(o: JSONObject): Manga = Manga(
         id = o.str("id"),
-        title = o.str("title").ifBlank { o.str("englishTitle") }.ifBlank { "Untitled" },
+        title = o.str("title").ifBlank { o.str("englishTitle") }
+            .ifBlank { o.optJSONArray("otherNames")?.optString(0).orEmpty() }
+            .ifBlank { "Untitled" },
         coverUrl = atsuCover(o),
         description = o.str("synopsis"),
         year = if (o.isNull("year")) null else o.optInt("year"),
@@ -506,8 +508,9 @@ object MangaApi {
                 val found = Regex("(?i)chapter\\s*([0-9]+(?:\\.[0-9]+)?)").find(o.str("title"))
                 num = found?.groupValues?.getOrNull(1).orEmpty()
             }
-            val key = num.ifBlank { o.str("id") }
-            if (!seen.add(key)) continue
+            // Dedupe by chapter id: the same chapter number can exist for several scanlators.
+            val key = o.str("id")
+            if (key.isBlank() || !seen.add(key)) continue
             val rawTitle = o.str("title")
             val generic = "chapter $num"
             out.add(

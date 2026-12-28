@@ -165,9 +165,10 @@ private class SharedHeaderInterceptor : Interceptor {
         val builder = request.newBuilder()
         val host = request.url.host.lowercase()
         val path = request.url.encodedPath
-        // JSON API hosts are happiest with a plain app User-Agent and no Referer (a browser-looking
-        // request to api.mangadex.org can trigger a Cloudflare challenge page).
-        val isApiHost = host == "api.mangadex.org" || path.startsWith("/api/")
+        // MangaDex (API + uploads CDN) and /api/ hosts are happiest with a plain app User-Agent and no
+        // Referer — a browser-looking request to *.mangadex.org triggers a Cloudflare challenge page.
+        val isMangaDexHost = host.endsWith("mangadex.org") || host.endsWith("mangadex.network")
+        val isApiHost = isMangaDexHost || path.startsWith("/api/")
         if (isApiHost) {
             builder.header("User-Agent", "MangaDost/2.3 (Android)")
             builder.removeHeader("Referer")
