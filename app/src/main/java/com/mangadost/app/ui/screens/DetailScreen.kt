@@ -277,12 +277,28 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
                         }
                         if (ordered.isEmpty()) {
                             item(key = "no-chapters") {
-                                Text(
-                                    text = "No chapters available yet.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-                                )
+                                val chapterError = chapterRes.error
+                                if (chapterError != null) {
+                                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                        Text(
+                                            text = "Couldn't load the chapter list",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                        Text(
+                                            text = chapterError,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        TextButton(onClick = { attempt++ }) { Text("Retry") }
+                                    }
+                                } else {
+                                    Text(
+                                        text = if (chapterRes.loading) "Loading chapters…" else "No chapters available yet.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                                    )
+                                }
                             }
                         } else {
                             itemsIndexed(shown, key = { index, ch -> "${ch.id}_$index" }) { _, c ->

@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.3.3 — MangaDex unblocked, Atsu details cover, Omega chapters, speed
+- MangaDex API requests now use a plain app User-Agent without a Referer (browser-looking requests to
+  api.mangadex.org triggered a Cloudflare HTML challenge) and an HTML response is retried once before erroring.
+- Atsu details cover now uses the search-index poster (the same URL the Explore grid loads), with the
+  page poster only as fallback.
+- Omega chapters: per-page try/catch and a fallback to the chapter list embedded in `/series/{slug}`.
+- Speed: DNS answers cached for 5 minutes, WebView cookies read at most once per 30s and no `flush()`
+  per response (the homepage was slowed down by a CookieManager round-trip on every request).
+- Details chapter list shows the real load error + Retry instead of a forever "No chapters" state.
+- Version 2.3.3 (versionCode 233).
+
 ## v2.3.2 — one shared OkHttpClient, HTML block guard, WebView verify
 - Single shared `AppNetwork.client` (DoH Cloudflare + Google, 30s timeouts, WebView-synced cookie jar,
   Chrome UA + source-matched Referer, atsu.moe image -> cdn.atsu.moe rewrite, MangaDex page/cover 404 fallbacks)

@@ -15,37 +15,52 @@ import java.net.InetAddress
 class SimpleCookieJar : CookieJar {
     private val store = HashMap<String, List<Cookie>>()
 
+    /** Cached WebView cookies per host (reading CookieManager on every request is slow). */
+    private val webViewCache = HashMap<String, Pair<Long, List<Cookie>>>()
+
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-        if (cookies.isNotEmpty()) store[url.host] = cookies
-        // Keep the WebView cookie store in sync (Cloudflare cf_clearance cookies).
-        try {
-            val cm = android.webkit.CookieManager.getInstance()
-            for (c in cookies) cm.setCookie(url.toString(), c.toString())
-            cm.flush()
-        } catch (e: Exception) {
-            // WebView not available
+        if (cookies.isNotEmpty()) {
+            store[url.host] = cookies
+            webViewCache.remove(url.host)
+            // Keep the WebView cookie store in sync (Cloudflare cf_clearance cookies).
+            try {
+                val cm = android.webkit.CookieManager.getInstance()
+                for (c in cookies) cm.setCookie(url.toString(), c.toString())
+            } catch (e: Exception) {
+                // WebView not available
+            }
         }
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
         val out = ArrayList<Cookie>(store[url.host].orEmpty())
-        // Merge cookies the WebView holds (cf_clearance set by a Cloudflare challenge).
-        try {
-            val header = android.webkit.CookieManager.getInstance().getCookie(url.toString())
-            if (!header.isNullOrBlank()) {
-                for (part in header.split(";")) {
-                    val kv = part.trim()
-                    val idx = kv.indexOf('=')
-                    if (idx <= 0) continue
-                    val name = kv.substring(0, idx).trim()
-                    val value = kv.substring(idx + 1).trim()
-                    if (out.none { it.name == name }) {
-                        out.add(Cookie.Builder().hostOnlyDomain(url.host).name(name).value(value).path("/").build())
+        // Merge cookies the WebView holds (cf_clearance set by a Cloudflare challenge), cached for 30s.
+        val cached = webViewCache[url.host]
+        val now = System.currentTimeMillis()
+        val webViewCookies: List<Cookie> = if (cached != null && now - cached.first < 30_000L) {
+            cached.second
+        } else {
+            val list = ArrayList<Cookie>()
+            try {
+                val header = android.webkit.CookieManager.getInstance().getCookie(url.toString())
+                if (!header.isNullOrBlank()) {
+                    for (part in header.split(";")) {
+                        val kv = part.trim()
+                        val idx = kv.indexOf('=')
+                        if (idx <= 0) continue
+                        val name = kv.substring(0, idx).trim()
+                        val value = kv.substring(idx + 1).trim()
+                        list.add(Cookie.Builder().hostOnlyDomain(url.host).name(name).value(value).path("/").build())
                     }
                 }
+            } catch (e: Exception) {
+                // WebView not available
             }
-        } catch (e: Exception) {
-            // WebView not available
+            webViewCache[url.host] = now to list
+            list
+        }
+        for (c in webViewCookies) {
+            if (out.none { it.name == c.name }) out.add(c)
         }
         return out
     }
@@ -101,8 +116,20 @@ object AppNetwork {
      * DoH first (Cloudflare, then Google), system resolver as fallback — except MangaDex hosts,
      * where the system DNS is tried first (it works there) and DoH only backs it up.
      */
+    private val dnsCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<InetAddress>>>()
+
     val dns: Dns = object : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
+            val cached = dnsCache[hostname]
+            if (cached != null && System.currentTimeMillis() - cached.first < 300_000L && cached.second.isNotEmpty()) {
+                return cached.second
+            }
+            val fresh = resolve(hostname)
+            if (fresh.isNotEmpty()) dnsCache[hostname] = System.currentTimeMillis() to fresh
+            return fresh
+        }
+
+        private fun resolve(hostname: String): List<InetAddress> {
             val h = hostname.lowercase()
             val mangaDexHost = h.endsWith("mangadex.org") || h.endsWith("mangadex.network")
             if (mangaDexHost) {
@@ -137,13 +164,21 @@ private class SharedHeaderInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val builder = request.newBuilder()
-        if (request.header("User-Agent") == null) {
-            builder.header("User-Agent", AppNetwork.BROWSER_UA)
-        }
         val host = request.url.host.lowercase()
         val path = request.url.encodedPath
-        if (request.header("Referer") == null) {
-            builder.header("Referer", AppNetwork.refererForHost(host))
+        // JSON API hosts are happiest with a plain app User-Agent and no Referer (a browser-looking
+        // request to api.mangadex.org can trigger a Cloudflare challenge page).
+        val isApiHost = host == "api.mangadex.org" || path.startsWith("/api/")
+        if (isApiHost) {
+            builder.header("User-Agent", "MangaDost/2.3 (Android)")
+            builder.removeHeader("Referer")
+        } else {
+            if (request.header("User-Agent") == null) {
+                builder.header("User-Agent", AppNetwork.BROWSER_UA)
+            }
+            if (request.header("Referer") == null) {
+                builder.header("Referer", AppNetwork.refererForHost(host))
+            }
         }
         if (host.contains("atsu")) {
             if (request.header("Origin") == null) builder.header("Origin", "https://atsu.moe")

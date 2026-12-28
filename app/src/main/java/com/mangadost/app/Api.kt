@@ -102,27 +102,42 @@ object MangaApi {
 
     private val client: OkHttpClient = AppNetwork.client
 
-    private suspend fun getText(url: String): String = withContext(Dispatchers.IO) {
+    private fun fetchText(url: String): Pair<Int, String> {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
             .build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            val contentType = response.header("Content-Type").orEmpty()
-            val looksHtml = body.trimStart().startsWith("<")
-            if (!response.isSuccessful) {
-                if (looksHtml || response.code == 403 || response.code == 503) {
-                    throw RuntimeException("Blocked (HTTP ${response.code}) — ISP/network block, DoH retry failed")
-                }
-                throw RuntimeException("HTTP ${response.code}")
-            }
-            // A Cloudflare / ISP block page is HTML even though we asked for JSON.
-            if (looksHtml || (url.contains("mangadex") && contentType.isNotEmpty() && !contentType.contains("json", true))) {
-                throw RuntimeException("ISP/Network blocked MangaDex (HTML response). Retrying via DoH failed — try again or use a VPN.")
-            }
-            body
+            return response.code to body
         }
+    }
+
+    private suspend fun getText(url: String): String = withContext(Dispatchers.IO) {
+        var (code, body) = fetchText(url)
+        var looksHtml = body.trimStart().startsWith("<")
+        if (code == 403 || code == 503 || looksHtml) {
+            // One quiet retry: Cloudflare challenges are often transient.
+            try {
+                Thread.sleep(700)
+            } catch (e: InterruptedException) {
+                // ignore
+            }
+            val second = fetchText(url)
+            code = second.first
+            body = second.second
+            looksHtml = body.trimStart().startsWith("<")
+        }
+        if (code !in 200..299) {
+            if (looksHtml || code == 403 || code == 503) {
+                throw RuntimeException("Blocked (HTTP $code) — ISP/network block, DoH retry failed")
+            }
+            throw RuntimeException("HTTP $code")
+        }
+        if (looksHtml) {
+            throw RuntimeException("ISP/Network blocked (HTML response) — try again in a moment")
+        }
+        body
     }
 
     private suspend fun getJson(url: String): JSONObject = JSONObject(getText(url))
@@ -446,7 +461,7 @@ object MangaApi {
         }
         val src = page ?: info
         var title = info.str("title").ifBlank { src.str("title") }
-        var cover = atsuCover(src)
+        var cover: String? = null
         var authors = ""
         var chapterCount: Int? = null
         try {
@@ -456,13 +471,15 @@ object MangaApi {
             val doc = j.optJSONArray("hits")?.optJSONObject(0)?.optJSONObject("document")
             if (doc != null) {
                 if (title.isBlank()) title = doc.str("title")
-                if (cover == null) cover = atsuCover(doc)
+                // The search index poster is exactly what the Explore grid shows and loads fine.
+                cover = atsuCover(doc)
                 authors = atsuAuthors(doc)
                 chapterCount = if (doc.isNull("chapterCount")) null else doc.optInt("chapterCount").takeIf { it > 0 }
             }
         } catch (e: Exception) {
             // details from the search index are optional
         }
+        if (cover == null) cover = atsuCover(src)
         return Manga(
             id = id,
             title = title.ifBlank { "Untitled" },
@@ -567,7 +584,7 @@ object MangaApi {
         val cover = o.str("cover").ifBlank { o.str("thumbnail") }
         return Manga(
             id = slug,
-            title = o.str("title").ifBlank { "Untitled" },
+            title = o.str("title").ifBlank { o.str("alternativeNames").substringBefore(" | ") }.ifBlank { "Untitled" },
             coverUrl = sanitizeImageUrl(cover, OMEGA),
             description = o.str("description"),
             year = o.str("releaseYear").toIntOrNull(),
@@ -609,32 +626,48 @@ object MangaApi {
         return omegaParse(d)
     }
 
+    private fun omegaChapterOf(slug: String, o: JSONObject): Chapter {
+        val name = o.str("name")
+        val num = name.removePrefix("Chapter ").trim()
+        return Chapter(
+            id = "$slug:${o.str("slug")}",
+            title = o.str("title"),
+            chapter = if (num == name) "" else num,
+            volume = "",
+            pages = 0,
+            publishAt = o.str("createdAt"),
+        )
+    }
+
     private suspend fun omegaChapters(slug: String): List<Chapter> {
         val out = ArrayList<Chapter>()
-        for (page in 1..5) {
-            val j = getJson("$OMEGA/series/$slug/chapters?perPage=100&page=$page")
-            val arr = j.optJSONArray("data") ?: JSONArray()
-            if (arr.length() == 0) break
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                val name = o.str("name")
-                val num = name.removePrefix("Chapter ").trim()
-                out.add(
-                    Chapter(
-                        id = "$slug:${o.str("slug")}",
-                        title = o.str("title"),
-                        chapter = if (num == name) "" else num,
-                        volume = "",
-                        pages = 0,
-                        publishAt = o.str("createdAt"),
-                    )
-                )
+        try {
+            for (page in 1..5) {
+                val j = try {
+                    getJson("$OMEGA/series/$slug/chapters?perPage=100&page=$page")
+                } catch (e: Exception) {
+                    break
+                }
+                val arr = j.optJSONArray("data") ?: JSONArray()
+                if (arr.length() == 0) break
+                for (i in 0 until arr.length()) out.add(omegaChapterOf(slug, arr.getJSONObject(i)))
+                val hasNext = j.optJSONObject("pagination")?.optBoolean("hasNext", false) ?: false
+                if (!hasNext) break
             }
-            val hasNext = j.optJSONObject("pagination")?.optBoolean("hasNext", false) ?: false
-            if (!hasNext) break
+        } catch (e: Exception) {
+            // fall through to the series payload below
+        }
+        if (out.isEmpty()) {
+            // Fallback: /series/{slug} embeds the chapter list too.
+            try {
+                val arr = getJson("$OMEGA/series/$slug").optJSONObject("data")?.optJSONArray("chapters") ?: JSONArray()
+                for (i in 0 until arr.length()) out.add(omegaChapterOf(slug, arr.getJSONObject(i)))
+            } catch (e: Exception) {
+                // nothing else to try
+            }
         }
         out.sortBy { it.chapter.toDoubleOrNull() ?: 0.0 }
-        return out
+        return out.distinctBy { it.id }
     }
 
     private suspend fun omegaChapter(chapterId: String): Chapter {
