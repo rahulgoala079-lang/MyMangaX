@@ -46,6 +46,7 @@ fun WebVerifyScreen(nav: NavHostController, pageUrl: String) {
     var solved by remember { mutableStateOf(false) }
 
     val finish: () -> Unit = {
+        (com.mangadost.app.AppNetwork.cookieJar as? com.mangadost.app.SimpleCookieJar)?.clearCache()
         VerifyState.counter++
         nav.popBackStack()
     }

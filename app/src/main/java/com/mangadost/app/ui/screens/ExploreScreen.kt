@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
@@ -54,6 +55,7 @@ import com.mangadost.app.Manga
 import com.mangadost.app.MangaApi
 import com.mangadost.app.Prefs
 import com.mangadost.app.Sources
+import com.mangadost.app.VerifyState
 import com.mangadost.app.rememberApi
 import com.mangadost.app.ui.components.EmptyState
 import com.mangadost.app.ui.components.ErrorState
@@ -85,6 +87,18 @@ fun ExploreScreen(nav: NavHostController) {
     var page by remember { mutableIntStateOf(1) }
     var loadingMore by remember { mutableStateOf(false) }
     var endReached by remember { mutableStateOf(false) }
+    var captchaDismissed by remember { mutableStateOf(false) }
+
+    // Retry automatically once the captcha WebView has been closed.
+    var seenVerify by remember { mutableIntStateOf(VerifyState.counter) }
+    val verifyCounter = VerifyState.counter
+    LaunchedEffect(verifyCounter) {
+        if (verifyCounter != seenVerify) {
+            seenVerify = verifyCounter
+            captchaDismissed = false
+            attempt++
+        }
+    }
 
     LaunchedEffect(source, sort, filter, attempt) {
         items = emptyList()
@@ -190,7 +204,29 @@ fun ExploreScreen(nav: NavHostController) {
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 loading -> LoadingGrid()
-                loadError != null -> ErrorState(loadError, onRetry = { attempt++ })
+                loadError != null -> {
+                    val blocked = com.mangadost.app.isCaptchaError(loadError)
+                    val verifyUrl = remember(loadError) { com.mangadost.app.blockedUrlFromError(loadError) }
+                    ErrorState(loadError, onRetry = { attempt++ })
+                    if (blocked && !captchaDismissed) {
+                        AlertDialog(
+                            onDismissRequest = { captchaDismissed = true },
+                            title = { Text("Captcha required") },
+                            text = { Text("This source requires solving a captcha to continue") },
+                            confirmButton = {
+                                if (verifyUrl != null) {
+                                    TextButton(onClick = {
+                                        captchaDismissed = true
+                                        nav.navigate("verify/${routeArg(verifyUrl)}")
+                                    }) { Text("Solve") }
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { captchaDismissed = true }) { Text("Close") }
+                            },
+                        )
+                    }
+                }
                 else -> {
                     val list = items
                     if (list.isEmpty()) {

@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.0.1 — captcha solver on every screen
+- Explore / Search / Details also show the "This source requires solving a captcha to continue" dialog on
+  403/503/Cloudflare errors (kotatsu-parsers "Status=403, URL=[...]" messages give the URL to solve).
+- After the WebView closes the failed load retries automatically; the cached WebView cookies are cleared so the
+  fresh cf_clearance is used immediately.
+- Version 3.0.1 (versionCode 241).
+
 ## v3.0.0 — Kotatsu-style UX
 - Explore: endless pagination — next page loads when you scroll within 6 cards of the bottom, duplicates are
   dropped, a bottom spinner shows while loading; page state resets on source / sort / filter change.

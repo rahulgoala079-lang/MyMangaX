@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import com.mangadost.app.ReaderFlags
+import com.mangadost.app.VerifyState
 import com.mangadost.app.Prefs
 import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.Surface
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -63,8 +65,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -120,6 +124,18 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
     var readMode by remember { mutableStateOf(Prefs.str(ctx, "detail_read_mode", "read")) }
     var showChaptersSheet by remember { mutableStateOf(false) }
     var showGridOverview by remember { mutableStateOf(false) }
+    var captchaDismissed by remember { mutableStateOf(false) }
+
+    // Retry automatically once the captcha WebView has been closed.
+    var seenVerify by remember { mutableIntStateOf(VerifyState.counter) }
+    val verifyCounter = VerifyState.counter
+    LaunchedEffect(verifyCounter) {
+        if (verifyCounter != seenVerify) {
+            seenVerify = verifyCounter
+            captchaDismissed = false
+            attempt++
+        }
+    }
 
     val listState = rememberLazyListState()
     val collapsed by remember {
@@ -230,7 +246,29 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
             val error = mangaRes.error
             when {
                 mangaRes.loading -> DetailSkeleton()
-                error != null -> ErrorState(error, onRetry = { attempt++ })
+                error != null -> {
+                    ErrorState(error, onRetry = { attempt++ })
+                    val blocked = com.mangadost.app.isCaptchaError(error)
+                    val verifyUrl = remember(error) { com.mangadost.app.blockedUrlFromError(error) }
+                    if (blocked && !captchaDismissed) {
+                        AlertDialog(
+                            onDismissRequest = { captchaDismissed = true },
+                            title = { Text("Captcha required") },
+                            text = { Text("This source requires solving a captcha to continue") },
+                            confirmButton = {
+                                if (verifyUrl != null) {
+                                    TextButton(onClick = {
+                                        captchaDismissed = true
+                                        nav.navigate("verify/${routeArg(verifyUrl)}")
+                                    }) { Text("Solve") }
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { captchaDismissed = true }) { Text("Close") }
+                            },
+                        )
+                    }
+                }
                 m == null -> EmptyState("Manga not found", "This title is no longer available from the source.")
                 else -> {
                     LazyColumn(

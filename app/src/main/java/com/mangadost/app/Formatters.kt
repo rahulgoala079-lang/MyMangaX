@@ -150,3 +150,20 @@ object ReaderFlags {
 object VerifyState {
     var counter by mutableIntStateOf(0)
 }
+
+
+private val errorUrlRegex = Regex("URL=\\[([^\\]]+)]")
+
+/** True when an error text looks like a Cloudflare / captcha block (403, 503, challenge HTML). */
+fun isCaptchaError(error: String?): Boolean {
+    if (error == null) return false
+    return error.contains("403") || error.contains("503") ||
+        error.contains("Cloudflare", true) || error.contains("blocked", true) ||
+        error.contains("captcha", true)
+}
+
+/** Extracts the source URL from a kotatsu-parsers "Status=403, URL=[...]" error message. */
+fun blockedUrlFromError(error: String?): String? {
+    if (error == null) return null
+    return errorUrlRegex.find(error)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.startsWith("http") }
+}

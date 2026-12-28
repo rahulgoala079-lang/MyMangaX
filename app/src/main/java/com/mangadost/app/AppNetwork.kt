@@ -18,6 +18,14 @@ class SimpleCookieJar : CookieJar {
     /** Cached WebView cookies per host (reading CookieManager on every request is slow). */
     private val webViewCache = HashMap<String, Pair<Long, List<Cookie>>>()
 
+    /** Forget cached WebView cookies (call after a captcha was solved in the WebView). */
+    fun clearCache() {
+        synchronized(webViewCache) {
+            webViewCache.clear()
+        }
+        store.clear()
+    }
+
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         if (cookies.isNotEmpty()) {
             store[url.host] = cookies

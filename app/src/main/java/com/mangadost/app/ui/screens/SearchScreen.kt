@@ -1,6 +1,7 @@
 package com.mangadost.app.ui.screens
 
 import com.mangadost.app.routeArg
+import com.mangadost.app.VerifyState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -20,16 +21,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,6 +64,18 @@ fun SearchScreen(nav: NavHostController, initialQuery: String) {
     var query by remember { mutableStateOf(initialQuery) }
     var submitted by remember { mutableStateOf(initialQuery) }
     var attempt by remember { mutableStateOf(0) }
+    var captchaDismissed by remember { mutableStateOf(false) }
+
+    // Retry automatically once the captcha WebView has been closed.
+    var seenVerify by remember { mutableIntStateOf(VerifyState.counter) }
+    val verifyCounter = VerifyState.counter
+    LaunchedEffect(verifyCounter) {
+        if (verifyCounter != seenVerify) {
+            seenVerify = verifyCounter
+            captchaDismissed = false
+            attempt++
+        }
+    }
 
     val res = rememberApi("search-$source-$submitted-$attempt") {
         if (submitted.isBlank()) emptyList() else MangaApi.search(source, submitted)
@@ -153,7 +170,29 @@ fun SearchScreen(nav: NavHostController, initialQuery: String) {
                     icon = Icons.Default.Search,
                 )
                 res.loading -> LoadingGrid()
-                error != null -> ErrorState(error, onRetry = { attempt++ })
+                error != null -> {
+                    val blocked = com.mangadost.app.isCaptchaError(error)
+                    val verifyUrl = remember(error) { com.mangadost.app.blockedUrlFromError(error) }
+                    ErrorState(error, onRetry = { attempt++ })
+                    if (blocked && !captchaDismissed) {
+                        AlertDialog(
+                            onDismissRequest = { captchaDismissed = true },
+                            title = { Text("Captcha required") },
+                            text = { Text("This source requires solving a captcha to continue") },
+                            confirmButton = {
+                                if (verifyUrl != null) {
+                                    TextButton(onClick = {
+                                        captchaDismissed = true
+                                        nav.navigate("verify/${routeArg(verifyUrl)}")
+                                    }) { Text("Solve") }
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { captchaDismissed = true }) { Text("Close") }
+                            },
+                        )
+                    }
+                }
                 list.isEmpty() -> EmptyState(
                     title = "No results found",
                     subtitle = "Check the spelling, or try a different source.",
