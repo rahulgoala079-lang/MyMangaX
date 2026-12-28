@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import org.koitharu.kotatsu.parsers.model.SortOrder
 import org.koitharu.kotatsu.parsers.model.Manga as KtManga
 import org.koitharu.kotatsu.parsers.model.MangaChapter as KtChapter
@@ -431,6 +432,61 @@ object KotatsuBridge {
      * parallel with a small concurrency cap instead of one by one, which used to make adult
      * sources hang on "loading pages" for a minute.
      */
+    private val pageScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+    )
+
+    /**
+     * Kotatsu-style fast page list: returns immediately after the chapter page is fetched, then each
+     * page image URL is resolved in the background into a snapshot list (4 at a time). The reader
+     * shows a spinner per page until its entry is filled in, so a 30-page gallery chapter opens at once.
+     */
+    suspend fun pagesLazy(sourceId: String, chapterId: String): ChapterPages {
+        val cacheKey = "$sourceId|$chapterId"
+        val cached = pagesCache[cacheKey]
+        if (cached != null && System.currentTimeMillis() - cached.first < 300_000L && cached.second.isNotEmpty()) {
+            return ChapterPages(cached.second)
+        }
+        val p = parserOf(sourceId)
+        val found = findChapter(sourceId, p, chapterId) ?: throw RuntimeException("Chapter not found")
+        val pages = p.getPages(found.second)
+        if (pages.isEmpty()) {
+            val chapterUrl = chapterPageUrl(sourceId, chapterId)
+            val scraped = if (chapterUrl != null) scrapePages(chapterUrl) else emptyList()
+            return ChapterPages(scraped)
+        }
+        val out = androidx.compose.runtime.mutableStateListOf<String>()
+        repeat(pages.size) { out.add("") }
+        val base = "https://${p.domain}"
+        pageScope.launch {
+            try {
+                val permits = Semaphore(4)
+                coroutineScope {
+                    pages.mapIndexed { index, pg ->
+                        async {
+                            val url = if (imageExtRegex.containsMatchIn(pg.url)) {
+                                sanitizeImageUrl(pg.url, base)
+                            } else {
+                                permits.withPermit {
+                                    val resolved = runCatching { p.getPageUrl(pg) }.getOrElse { pg.url }
+                                    sanitizeImageUrl(resolved, base)
+                                }
+                            }
+                            if (url != null) out[index] = url
+                        }
+                    }.awaitAll()
+                }
+                val done = out.toList()
+                if (done.isNotEmpty() && done.all { it.isNotBlank() }) {
+                    pagesCache[cacheKey] = System.currentTimeMillis() to done
+                }
+            } catch (e: Exception) {
+                // leave whatever resolved so far
+            }
+        }
+        return ChapterPages(out)
+    }
+
     private val imageExtRegex = Regex("\\.(jpe?g|png|webp|avif|gif|bmp)(\\?.*)?$", RegexOption.IGNORE_CASE)
 
     private suspend fun resolvePages(p: MangaParser, pages: List<MangaPage>): List<String> = coroutineScope {

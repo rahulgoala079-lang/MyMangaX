@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.3.9 — kotatsu chapters open instantly
+- Kotatsu-style lazy page resolution: for kotatsu-parsers sources the reader now gets the page list
+  immediately and each page image URL resolves in the background (4 at a time) into a snapshot list.
+  A page shows its spinner until its own URL is ready, so a 30-page gallery chapter opens at once
+  instead of waiting for every page HTML first.
+- Version 2.3.9 (versionCode 239).
+
 ## v2.3.8 — faster kotatsu chapter pages
 - Page URLs resolve 16 at a time (was 6) and direct image URLs skip the extra getPageUrl request.
 - Resolved page lists are cached for 5 minutes, so reopening a chapter is instant.

@@ -128,6 +128,12 @@ const val MODE_WEBTOON = "webtoon"
 @Composable
 fun PageImage(url: String, filter: ColorFilter?, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    if (url.isBlank()) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+        return
+    }
     var attempt by remember(url) { mutableIntStateOf(0) }
     var state by remember(url) { mutableIntStateOf(0) } // 0 loading, 1 success, 2 error
     var errorText by remember(url) { mutableStateOf("") }
@@ -182,6 +188,15 @@ fun PageImage(url: String, filter: ColorFilter?, modifier: Modifier = Modifier) 
 @Composable
 fun WebtoonPage(url: String, filter: ColorFilter?) {
     val ctx = LocalContext.current
+    if (url.isBlank()) {
+        Box(
+            modifier = Modifier.fillMaxWidth().height(320.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+        return
+    }
     var attempt by remember(url) { mutableIntStateOf(0) }
     var state by remember(url) { mutableIntStateOf(0) } // 0 loading, 1 success, 2 error
     var errorText by remember(url) { mutableStateOf("") }
@@ -337,7 +352,12 @@ fun ReaderScreen(
     DisposableEffect(Unit) { onDispose { PageReferer.current = null } }
     val res = rememberApi("pages-$source-$chapterId-$attempt") {
         val local = Downloads.localPages(ctx, source, chapterId)
-        if (local != null) ChapterPages(local) else MangaApi.pages(source, chapterId)
+        when {
+            local != null -> ChapterPages(local)
+            // kotatsu-parsers gallery chapters: page images resolve in the background while you read
+            Sources.isKotatsu(source) -> KotatsuBridge.pagesLazy(source, chapterId)
+            else -> MangaApi.pages(source, chapterId)
+        }
     }
     val chapRes = rememberApi("chapter-$source-$chapterId") { MangaApi.chapter(source, chapterId) }
     val mangaRes = rememberApi("manga-$source-$mangaId") { MangaApi.manga(source, mangaId) }
