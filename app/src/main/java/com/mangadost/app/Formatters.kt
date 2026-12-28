@@ -79,3 +79,16 @@ suspend fun savePage(ctx: Context, url: String): String = withContext(Dispatcher
         "Page saved to ${file.absolutePath}"
     }
 }
+
+
+/** Referer header for image requests: https://atsu.moe/ for Atsu hosts, otherwise the image host. */
+fun refererFor(url: String?): String {
+    if (url.isNullOrBlank()) return "https://atsu.moe/"
+    return try {
+        val u = java.net.URI(url)
+        val host = (u.host ?: "").lowercase()
+        if (host.contains("atsu")) "https://atsu.moe/" else "${u.scheme}://$host/"
+    } catch (e: Exception) {
+        "https://atsu.moe/"
+    }
+}

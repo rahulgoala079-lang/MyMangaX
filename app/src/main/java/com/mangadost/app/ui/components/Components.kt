@@ -83,7 +83,11 @@ fun MangaCover(
 ) {
     val ctx = LocalContext.current
     val model = remember(url) {
-        ImageRequest.Builder(ctx).data(url).crossfade(true).build()
+        ImageRequest.Builder(ctx)
+            .data(url)
+            .crossfade(true)
+            .setHeader("Referer", com.mangadost.app.refererFor(url))
+            .build()
     }
     SubcomposeAsyncImage(
         model = model,

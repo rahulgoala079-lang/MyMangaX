@@ -307,7 +307,12 @@ object KotatsuBridge {
         val found = findChapter(p, chapterId) ?: throw RuntimeException("Chapter not found")
         val pages = p.getPages(found.second)
         val urls = ArrayList<String>()
-        for (pg in pages) urls.add(p.getPageUrl(pg))
+        for (pg in pages) {
+            // MangaPage.url is often an indirect reference — resolve it with the parser,
+            // falling back to the raw url when the parser cannot resolve it.
+            val resolved = runCatching { p.getPageUrl(pg) }.getOrElse { pg.url }
+            if (resolved.isNotBlank()) urls.add(resolved)
+        }
         return ChapterPages(urls)
     }
 

@@ -1,0 +1,26 @@
+# Changelog
+
+## v2.2.1 — Atsu image & reader fix
+- Resolve `parser.getPageUrl(page)` on `Dispatchers.IO` with a `runCatching` fallback to `page.url`
+  so indirect kotatsu-parsers page URLs (e.g. Atsu) become real image URLs.
+- Coil's OkHttp client now injects `User-Agent`, `Referer` and `Origin` on every image request
+  (`https://atsu.moe/` for Atsu hosts, the image host otherwise).
+- `ImageRequest`s for covers and reader pages also carry an explicit `Referer` header.
+- Reader pages show a loading spinner while downloading and a **Retry** button when an image fails
+  instead of a silent black screen.
+- Version 2.2.1 (versionCode 221).
+
+## v2.14
+- Coil `Referer` / `User-Agent` interceptor for source images.
+- Reader page loading spinner and Retry on error.
+
+## v2.13
+- WorkManager background chapter updates (every 6 hours), auto-download, Wi-Fi-only downloads,
+  delete-after-reading.
+
+## v2.12
+- "Check for new chapters" settings screen (dialogs, log screen) and real chapter check + notification.
+
+## v2.11
+- Clickable settings rows, source sorting and incognito dialogs, Manage sources and Sources catalog
+  screens, real NSFW filter + incognito history.
