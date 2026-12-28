@@ -32,6 +32,7 @@ import com.mangadost.app.ui.screens.ReaderSettingsScreen
 import com.mangadost.app.ui.screens.ServicesSettingsScreen
 import com.mangadost.app.ui.screens.StorageNetworkSettingsScreen
 import com.mangadost.app.ui.screens.UpdatesSettingsScreen
+import com.mangadost.app.ui.screens.UpdatesLogScreen
 import com.mangadost.app.ui.screens.AboutSettingsScreen
 import com.mangadost.app.ui.screens.UpdatesScreen
 import com.mangadost.app.ui.theme.MangaDostTheme
@@ -54,6 +55,19 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MangaDostRoot() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        try {
+            if (Prefs.bool(ctx, "check_updates", true)) {
+                val last = Prefs.str(ctx, "updates_last_check", "").toLongOrNull() ?: 0L
+                if (System.currentTimeMillis() - last > Updates.frequencyMillis(ctx)) {
+                    Updates.checkNow(ctx)
+                }
+            }
+        } catch (e: Exception) {
+            // background check must never crash the app
+        }
+    }
     val nav = rememberNavController()
     NavHost(navController = nav, startDestination = "explore") {
         composable("explore") { ExploreScreen(nav) }
@@ -74,6 +88,7 @@ fun MangaDostRoot() {
         composable("settings/debug") { DebugSettingsScreen(nav) }
         composable("settings/manage-sources") { ManageSourcesScreen(nav) }
         composable("settings/sources-catalog") { SourcesCatalogScreen(nav) }
+        composable("settings/updates-log") { UpdatesLogScreen(nav) }
         composable("local") { LocalScreen(nav) }
         composable("bookmarks") { BookmarksScreen(nav) }
         composable("downloads") { DownloadsScreen(nav) }

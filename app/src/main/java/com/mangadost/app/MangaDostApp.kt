@@ -32,6 +32,7 @@ class MangaDostApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         installCrashHandler()
+        Updates.ensureChannel(this)
     }
 
     private fun installCrashHandler() {

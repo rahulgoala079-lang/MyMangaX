@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import kotlinx.coroutines.launch
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -31,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -522,10 +524,217 @@ private fun LocalBooksCount(): Int = com.mangadost.app.LocalBooks.books.size
 
 @Composable
 fun UpdatesSettingsScreen(nav: NavHostController) {
+    val ctx = LocalContext.current
+    var enabled by remember { mutableStateOf(Prefs.bool(ctx, "check_updates", true)) }
+    var frequency by remember { mutableStateOf(Prefs.str(ctx, "updates_frequency", "default")) }
+    var scopeMode by remember { mutableStateOf(Prefs.str(ctx, "updates_scope", "favourites")) }
+    var categories by remember { mutableStateOf(Prefs.str(ctx, "updates_categories", "favourites")) }
+    var notifMode by remember { mutableStateOf(Prefs.str(ctx, "notifications_mode", "off")) }
+    var autoDownload by remember { mutableStateOf(Prefs.str(ctx, "updates_auto_download", "never")) }
+    var dialog by remember { mutableStateOf<String?>(null) }
+
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) notifMode = "on"
+        Prefs.setStr(ctx, "notifications_mode", notifMode)
+    }
+
     SettingsPage("Check for new chapters", nav) {
-        ValueRow("Look for updates", "Open the new-chapters feed", onClick = { nav.navigate("updates") })
-        PrefSwitch("Notifications settings", "Notify when new chapters of your library manga appear", "update_notifications")
-        PrefSwitch("Check on app start", "Look for new chapters when MangaDost opens", "check_updates", true)
+        // Highlighted card (like the screenshot)
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Check for new chapters and notify about it",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                )
+                Switch(checked = enabled, onCheckedChange = {
+                    enabled = it
+                    Prefs.setBool(ctx, "check_updates", it)
+                    if (it) {
+                        if (android.os.Build.VERSION.SDK_INT >= 33 && !com.mangadost.app.Updates.hasPermission(ctx)) {
+                            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                })
+            }
+        }
+        PrefSwitch(
+            "Only on Wi-Fi",
+            "Do not check for new chapters using metered network connections",
+            "updates_wifi_only",
+        )
+        ValueRow("Frequency of check", frequencyLabel(frequency), onClick = { dialog = "frequency" })
+        Divider()
+        ValueRow("Look for updates", scopeLabel(scopeMode), onClick = { dialog = "scope" })
+        ValueRow("Favourite categories", categoriesLabel(categories), onClick = { dialog = "categories" })
+        ValueRow("Notifications settings", notifLabel(notifMode), onClick = { dialog = "notif" })
+        PrefSwitch(
+            "Disable NSFW notifications",
+            "Do not show notifications about NSFW manga updates",
+            "nsfw_notif_disable",
+        )
+        ValueRow("Download new chapters", autoDownloadLabel(autoDownload), onClick = { dialog = "download" })
+        Divider()
+        Text(
+            text = "Debug",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+        )
+        ValueRow(
+            "Checking for new chapters log",
+            "Debug information about background checks for new chapters",
+            onClick = { nav.navigate("settings/updates-log") },
+        )
+        Spacer(Modifier.height(24.dp))
+    }
+
+    when (dialog) {
+        "frequency" -> ChoiceDialog(
+            title = "Frequency of check",
+            options = listOf(
+                "default" to "Default",
+                "15m" to "15 minutes",
+                "1h" to "1 hour",
+                "6h" to "6 hours",
+                "daily" to "Daily",
+            ),
+            selected = frequency,
+            onSelect = { frequency = it; Prefs.setStr(ctx, "updates_frequency", it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "scope" -> ChoiceDialog(
+            title = "Look for updates",
+            options = listOf("favourites" to "Favourites", "favourites_read_later" to "Favourites and read later"),
+            selected = scopeMode,
+            onSelect = { scopeMode = it; Prefs.setStr(ctx, "updates_scope", it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "categories" -> ChoiceDialog(
+            title = "Favourite categories",
+            options = listOf("favourites" to "Favourites (1 of 1 on)", "all" to "All"),
+            selected = categories,
+            onSelect = { categories = it; Prefs.setStr(ctx, "updates_categories", it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "notif" -> ChoiceDialog(
+            title = "Notifications settings",
+            options = listOf("on" to "Notifications enabled", "off" to "Disabled — highlight new chapters in lists"),
+            selected = notifMode,
+            onSelect = {
+                notifMode = it
+                Prefs.setStr(ctx, "notifications_mode", it)
+                dialog = null
+                if (it == "on" && android.os.Build.VERSION.SDK_INT >= 33 && !com.mangadost.app.Updates.hasPermission(ctx)) {
+                    permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+            onDismiss = { dialog = null },
+        )
+        "download" -> ChoiceDialog(
+            title = "Download new chapters",
+            options = listOf("never" to "Never", "wifi" to "Wi-Fi only", "always" to "Always"),
+            selected = autoDownload,
+            onSelect = { autoDownload = it; Prefs.setStr(ctx, "updates_auto_download", it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+    }
+}
+
+private fun frequencyLabel(id: String): String = when (id) {
+    "15m" -> "15 minutes"
+    "1h" -> "1 hour"
+    "6h" -> "6 hours"
+    "daily" -> "Daily"
+    else -> "Default"
+}
+
+private fun scopeLabel(id: String): String = when (id) {
+    "favourites_read_later" -> "Favourites and read later"
+    else -> "Favourites"
+}
+
+private fun categoriesLabel(id: String): String = if (id == "all") "1 of 1 on" else "1 of 1 on"
+
+private fun notifLabel(id: String): String = if (id == "on") {
+    "Notifications enabled"
+} else {
+    "You will not receive notifications but new chapters will be highlighted in the lists"
+}
+
+private fun autoDownloadLabel(id: String): String = when (id) {
+    "wifi" -> "Wi-Fi only"
+    "always" -> "Always"
+    else -> "Never"
+}
+
+// ------------------------------------------------------------------ Check for new chapters log
+
+@Composable
+fun UpdatesLogScreen(nav: NavHostController) {
+    val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var result by remember { mutableStateOf(com.mangadost.app.Updates.lastCheck(ctx)) }
+    var busy by remember { mutableStateOf(false) }
+    var permissionMsg by remember { mutableStateOf("") }
+
+    SettingsPage("Checking for new chapters log", nav) {
+        Text(
+            text = "Last check: ${com.mangadost.app.Updates.formatTime(result.at)}",
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        Text(
+            text = "New chapters found: ${result.newChapters} (${result.mangas} manga)",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (result.summary.isNotBlank()) {
+            Text(
+                text = result.summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        androidx.compose.material3.Button(
+            onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        result = com.mangadost.app.Updates.checkNow(ctx)
+                        permissionMsg = if (!com.mangadost.app.Updates.hasPermission(ctx)) {
+                            "Notification permission is not granted — new chapters will only be highlighted in the Updates list."
+                        } else {
+                            ""
+                        }
+                    } catch (e: Exception) {
+                        permissionMsg = "Check failed: ${e.message}"
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            enabled = !busy,
+        ) { Text(if (busy) "Checking…" else "Check now") }
+        if (permissionMsg.isNotBlank()) {
+            Text(
+                text = permissionMsg,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
         Spacer(Modifier.height(24.dp))
     }
 }
