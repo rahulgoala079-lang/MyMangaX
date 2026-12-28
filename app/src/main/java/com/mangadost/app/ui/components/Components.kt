@@ -159,6 +159,7 @@ fun CoverBadge(text: String, modifier: Modifier = Modifier) {
 /** 2:3 cover card with rounded corners, bottom gradient scrim, title and badge. */
 @Composable
 fun MangaCard(manga: Manga, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    remember(manga.id) { com.mangadost.app.CoverCache.put(manga.source, manga.id, manga.coverUrl) }
     Box(
         modifier = modifier
             .aspectRatio(2f / 3f)

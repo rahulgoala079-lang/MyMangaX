@@ -18,7 +18,7 @@ import java.util.Locale
 fun chapterLabel(c: Chapter): String {
     val num = if (c.chapter.isNotBlank() && c.chapter != "0") "Ch. ${c.chapter}" else ""
     val label = listOf(num, c.title).filter { it.isNotBlank() }.joinToString(" · ")
-    return label.ifBlank { "Chapter ${c.id.take(6)}" }
+    return label.ifBlank { "Chapter" }
 }
 
 /** Short chapter name, e.g. "Ch. 12", used on buttons and badges. */
@@ -109,4 +109,18 @@ fun sanitizeImageUrl(raw: String?, base: String): String? {
     }
     if (full.contains("//atsu.moe/")) full = full.replace("//atsu.moe/", "//cdn.atsu.moe/")
     return full
+}
+
+
+/** Remembers cover URLs seen in lists so the details screen can fall back to them. */
+object CoverCache {
+    private val map = HashMap<String, String>()
+
+    private fun key(source: String, id: String): String = "$source|$id"
+
+    fun put(source: String, id: String, url: String?) {
+        if (!url.isNullOrBlank()) map[key(source, id)] = url
+    }
+
+    fun get(source: String, id: String): String? = map[key(source, id)]
 }

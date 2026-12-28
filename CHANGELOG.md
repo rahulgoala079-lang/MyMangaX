@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.2.9 — all-source audit fixes
+- MangaDex chapters: if `translatedLanguage[]=en` returns no chapters, the feed is retried without the
+  language filter so titles without English chapters still list something.
+- Atsu chapters: chapter number now falls back to parsing "Chapter N" from the title, and the generic
+  chapter label no longer shows a raw id ("Chapter 2VgNt:").
+- Details screen keeps the cover URL it was opened with when the details response has no cover
+  (`CoverCache`, filled from the list cards).
+- Version 2.2.9 (versionCode 229).
+
 ## v2.2.8 — cover URLs, MangaDex feed, shared sanitizer
 - Shared `sanitizeImageUrl(raw, base)` helper used for kotatsu cover + page URLs, Atsu covers/pages and Omega
   covers/pages (`//host/...` → `https://...`, `/path` → base + path, `atsu.moe` → `cdn.atsu.moe`).

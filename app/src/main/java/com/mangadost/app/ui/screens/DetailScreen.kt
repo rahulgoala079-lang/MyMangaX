@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.mangadost.app.Chapter
+import com.mangadost.app.CoverCache
 import com.mangadost.app.Downloads
 import com.mangadost.app.History
 import com.mangadost.app.Library
@@ -108,7 +109,11 @@ fun DetailScreen(nav: NavHostController, source: String, id: String) {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 150 }
     }
 
-    val m = mangaRes.data
+    // Details can come back without a cover - keep the one we already showed in the list.
+    val m: Manga? = mangaRes.data?.let { mm ->
+        if (mm.coverUrl.isNullOrBlank()) mm.copy(coverUrl = CoverCache.get(source, id)) else mm
+    }
+    if (m?.coverUrl != null) remember(m.coverUrl) { CoverCache.put(source, id, m.coverUrl) }
     val ordered: List<Chapter> = chapterRes.data ?: emptyList()
     val shown: List<Chapter> = if (ascending) ordered else ordered.reversed()
     val history = History.find(source, id)

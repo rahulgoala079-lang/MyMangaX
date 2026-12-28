@@ -270,10 +270,14 @@ object MangaApi {
     }
 
     private suspend fun dexChapters(mangaId: String): List<Chapter> {
-        val url = "$DEX/manga/$mangaId/feed?limit=100&translatedLanguage[]=en&order[chapter]=desc" +
+        val base = "$DEX/manga/$mangaId/feed?limit=100&order[chapter]=desc" +
             "&includeExternalUrl=0&includeEmptyPages=0&includeUnavailable=0&includeFuturePublishAt=0" +
             "&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica"
-        val arr = getJson(url).optJSONArray("data") ?: JSONArray()
+        var arr = getJson("$base&translatedLanguage[]=en").optJSONArray("data") ?: JSONArray()
+        if (arr.length() == 0) {
+            // No English chapters: fall back to every language the title has.
+            arr = getJson(base).optJSONArray("data") ?: JSONArray()
+        }
         val out = ArrayList<Chapter>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -479,7 +483,12 @@ object MangaApi {
         val out = ArrayList<Chapter>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            val num = o.str("number")
+            var num = o.str("number")
+            if (num.isBlank()) {
+                // Some chapters only carry "Chapter 12" in the title - pull the number out of it.
+                val found = Regex("(?i)chapter\\s*([0-9]+(?:\\.[0-9]+)?)").find(o.str("title"))
+                num = found?.groupValues?.getOrNull(1).orEmpty()
+            }
             val key = num.ifBlank { o.str("id") }
             if (!seen.add(key)) continue
             val rawTitle = o.str("title")
