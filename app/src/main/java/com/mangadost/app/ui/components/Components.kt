@@ -93,8 +93,10 @@ fun MangaCover(
         contentDescription = null,
         contentScale = contentScale,
         modifier = modifier,
-        onError = { e ->
-            android.util.Log.e("CoilError", "Failed URL: ${e.result.request.data}", e.result.throwable)
+        onState = { state ->
+            if (state is AsyncImagePainter.State.Error) {
+                android.util.Log.e("CoilError", "Failed URL: ${state.result.request.data}", state.result.throwable)
+            }
         },
     ) {
         when (val st = painter.state) {
