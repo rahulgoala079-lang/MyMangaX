@@ -16,20 +16,34 @@ object AppNetwork {
             .build()
     }
 
-    /** DoH first; if a lookup fails (or returns nothing) fall back to the system resolver. */
+    private fun systemLookup(hostname: String): List<InetAddress> = try {
+        Dns.SYSTEM.lookup(hostname)
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private fun dohLookup(hostname: String): List<InetAddress> = try {
+        doh.lookup(hostname)
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    /**
+     * DoH first, system resolver as fallback — except MangaDex hosts, where the system DNS is tried
+     * first (it works there) and DoH only backs it up.
+     */
     val dns: Dns = object : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
-            val viaDoh = try {
-                doh.lookup(hostname)
-            } catch (e: Exception) {
-                emptyList()
+            val h = hostname.lowercase()
+            val mangaDexHost = h.endsWith("mangadex.org") || h.endsWith("mangadex.network")
+            if (mangaDexHost) {
+                val sys = systemLookup(hostname)
+                if (sys.isNotEmpty()) return sys
+                return dohLookup(hostname)
             }
+            val viaDoh = dohLookup(hostname)
             if (viaDoh.isNotEmpty()) return viaDoh
-            return try {
-                Dns.SYSTEM.lookup(hostname)
-            } catch (e: Exception) {
-                emptyList()
-            }
+            return systemLookup(hostname)
         }
     }
 }

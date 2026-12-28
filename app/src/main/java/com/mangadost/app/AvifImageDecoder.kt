@@ -18,15 +18,19 @@ import java.nio.ByteBuffer
  */
 class AvifImageDecoderFactory : Decoder.Factory {
     override fun create(result: SourceResult, options: Options, imageLoader: ImageLoader): Decoder? {
-        // Only claim AVIF streams: peek the first bytes (never consume the source) for the ftyp box.
-        val isAvif = try {
+        // Peek the first bytes (never consumes the source) for the ISO-BMFF "ftyp" brand box.
+        val header = try {
             val peek = result.source.source().peek()
-            val header = String(peek.readByteArray(32), Charsets.ISO_8859_1)
-            header.contains("ftypavif") || header.contains("ftypavis")
+            String(peek.readByteArray(64), Charsets.ISO_8859_1)
         } catch (e: Exception) {
-            false
+            ""
         }
-        if (!isAvif) return null
+        val mime = result.mimeType.orEmpty()
+        val looksAvif = mime.contains("avif", ignoreCase = true) ||
+            header.contains("ftypavif") ||
+            header.contains("ftypavis") ||
+            header.contains("ftypmif1")
+        if (!looksAvif) return null
         return AvifImageDecoder(result, options)
     }
 }
@@ -39,17 +43,17 @@ private class AvifImageDecoder(
     override suspend fun decode(): DecodeResult? = withContext(Dispatchers.IO) {
         try {
             val bytes = result.source.source().readByteArray()
-            // The AOM decoder needs a direct ByteBuffer.
+            // The AOM decoder needs a DIRECT ByteBuffer (JNI GetDirectBufferAddress).
             val buffer = ByteBuffer.allocateDirect(bytes.size)
             buffer.put(bytes)
-            buffer.flip()
-            val decoder = AvifDecoder.create(buffer) ?: return@withContext null
-            val width = decoder.width
-            val height = decoder.height
-            decoder.release()
             buffer.rewind()
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val ok = AvifDecoder.decode(buffer, 1, bitmap)
+            val info = AvifDecoder.Info()
+            if (!AvifDecoder.getInfo(buffer, bytes.size, info) || info.width <= 0 || info.height <= 0) {
+                return@withContext null
+            }
+            val bitmap = Bitmap.createBitmap(info.width, info.height, Bitmap.Config.ARGB_8888)
+            buffer.rewind()
+            val ok = AvifDecoder.decode(buffer, bytes.size, bitmap)
             if (!ok) null else DecodeResult(BitmapDrawable(options.context.resources, bitmap), false)
         } catch (e: Exception) {
             null

@@ -106,6 +106,20 @@ private class ImageHeaderInterceptor : Interceptor {
                 return chain.proceed(builder.build())
             }
         }
-        return chain.proceed(builder.build())
+        val response = chain.proceed(builder.build())
+        // MangaDex at-home nodes (*.mangadex.network) expire quickly: retry the same page on uploads.mangadex.org.
+        if (response.code == 404 && host.endsWith("mangadex.network") && request.url.encodedPath.startsWith("/data/")) {
+            response.close()
+            val retryUrl = request.url.newBuilder().host("uploads.mangadex.org").build()
+            return chain.proceed(builder.url(retryUrl).build())
+        }
+        // Cover thumbnails: if the .256.jpg variant is missing, retry the original file.
+        if (response.code == 404 && host == "uploads.mangadex.org" && request.url.encodedPath.contains("/covers/") && request.url.encodedPath.endsWith(".256.jpg")) {
+            response.close()
+            val original = request.url.encodedPath.removeSuffix(".256.jpg")
+            val retryUrl = request.url.newBuilder().encodedPath(original).build()
+            return chain.proceed(builder.url(retryUrl).build())
+        }
+        return response
     }
 }

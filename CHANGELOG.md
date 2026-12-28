@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.2.6 — AVIF decode + MangaDex node fallbacks
+- AVIF decoder: detection now also matches `ftypmif1` and the `image/avif` mime type; decode uses
+  `AvifDecoder.getInfo(...)` + `AvifDecoder.decode(directBuffer, bytes.size, bitmap)` with a direct ByteBuffer
+  (the previous call passed a wrong length argument).
+- MangaDex pages: a 404 from an at-home node (`*.mangadex.network`) is retried on
+  `https://uploads.mangadex.org/data/{hash}/{file}` with the same path.
+- MangaDex covers: a 404 on the `.256.jpg` thumbnail is retried with the original file name.
+- DNS: MangaDex hosts use the system resolver first (DoH as backup); other hosts use DoH first.
+- Version 2.2.6 (versionCode 226).
+
 ## v2.2.5 — Atsu CDN migration + MangaDex covers
 - Atsu: image requests to `atsu.moe` (HTTP 410 Gone) are rewritten to `cdn.atsu.moe`, with a fallback to the
   original URL when the CDN answers 404/410; `Referer` / `Origin: https://atsu.moe` kept for Atsu hosts.
