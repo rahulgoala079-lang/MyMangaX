@@ -12,8 +12,8 @@ android {
         applicationId = "com.mangadost.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 21
-        versionName = "2.13"
+        versionCode = 22
+        versionName = "2.14"
     }
 
     buildTypes {

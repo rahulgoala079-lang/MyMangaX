@@ -7,6 +7,9 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import kotlinx.coroutines.CoroutineExceptionHandler
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Response
 
 /** Application class: crash guards + a memory-bounded Coil image loader for high-res manga pages. */
 class MangaDostApp : Application(), ImageLoaderFactory {
@@ -27,6 +30,12 @@ class MangaDostApp : Application(), ImageLoaderFactory {
         // Software bitmaps: very large manga pages would otherwise fail as hardware bitmaps.
         .allowHardware(false)
         .crossfade(true)
+        // Every image request (covers + chapter pages) gets a browser User-Agent and the source Referer.
+        .okHttpClient {
+            OkHttpClient.Builder()
+                .addInterceptor(ImageHeaderInterceptor())
+                .build()
+        }
         .build()
 
     override fun onCreate() {
@@ -52,5 +61,30 @@ class MangaDostApp : Application(), ImageLoaderFactory {
         val coroutineExceptionHandler = CoroutineExceptionHandler { _, throwable ->
             Log.e(TAG, "Coroutine exception", throwable)
         }
+    }
+}
+
+
+/**
+ * Coil image requests for manga sources often fail (blank images / HTTP 403) without a Referer.
+ * This injects a browser User-Agent and the matching Referer (the image host itself) if missing.
+ */
+private class ImageHeaderInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val builder = request.newBuilder()
+        if (request.header("User-Agent") == null) {
+            builder.header(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+            )
+        }
+        if (request.header("Referer") == null) {
+            builder.header("Referer", "${request.url.scheme}://${request.url.host}/")
+        }
+        if (request.header("Accept") == null) {
+            builder.header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+        }
+        return chain.proceed(builder.build())
     }
 }

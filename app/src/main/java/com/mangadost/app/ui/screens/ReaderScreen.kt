@@ -66,6 +66,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -122,39 +123,88 @@ const val MODE_WEBTOON = "webtoon"
 @Composable
 fun PageImage(url: String, filter: ColorFilter?, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    val model = remember(url) { ImageRequest.Builder(ctx).data(url).crossfade(true).build() }
-    AsyncImage(
-        model = model,
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        colorFilter = filter,
-        modifier = modifier,
-    )
+    var attempt by remember(url) { mutableIntStateOf(0) }
+    var state by remember(url) { mutableIntStateOf(0) } // 0 loading, 1 success, 2 error
+    val model = remember(url, attempt) { ImageRequest.Builder(ctx).data(url).crossfade(true).build() }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        AsyncImage(
+            model = model,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            colorFilter = filter,
+            modifier = Modifier.fillMaxSize(),
+            onLoading = { state = 0 },
+            onSuccess = { state = 1 },
+            onError = { state = 2 },
+        )
+        if (state == 0) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+        if (state == 2) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "Couldn't load this page",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                TextButton(onClick = {
+                    attempt++
+                    state = 0
+                }) { Text("Retry") }
+            }
+        }
+    }
 }
 
 /** A webtoon strip page: fills the width and keeps the image's own aspect ratio. */
 @Composable
 fun WebtoonPage(url: String, filter: ColorFilter?) {
     val ctx = LocalContext.current
-    val model = remember(url) { ImageRequest.Builder(ctx).data(url).crossfade(true).build() }
+    var attempt by remember(url) { mutableIntStateOf(0) }
+    var state by remember(url) { mutableIntStateOf(0) } // 0 loading, 1 success, 2 error
+    val model = remember(url, attempt) { ImageRequest.Builder(ctx).data(url).crossfade(true).build() }
     var ratio by remember(url) { mutableStateOf(0f) }
-    AsyncImage(
-        model = model,
-        contentDescription = null,
-        contentScale = ContentScale.FillWidth,
-        colorFilter = filter,
+    Box(
         modifier = if (ratio > 0f) {
             Modifier.fillMaxWidth().aspectRatio(ratio)
         } else {
             Modifier.fillMaxWidth().height(320.dp)
         },
-        onSuccess = { s ->
-            val d = s.result.drawable
-            if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
-                ratio = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
+        contentAlignment = Alignment.Center,
+    ) {
+        AsyncImage(
+            model = model,
+            contentDescription = null,
+            contentScale = ContentScale.FillWidth,
+            colorFilter = filter,
+            modifier = Modifier.fillMaxSize(),
+            onLoading = { state = 0 },
+            onSuccess = { s ->
+                state = 1
+                val d = s.result.drawable
+                if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
+                    ratio = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
+                }
+            },
+            onError = { state = 2 },
+        )
+        if (state == 0) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+        if (state == 2) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "Couldn't load this page",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                TextButton(onClick = {
+                    attempt++
+                    state = 0
+                }) { Text("Retry") }
             }
-        },
-    )
+        }
+    }
 }
 
 private fun clampOffset(offset: Offset, scale: Float, width: Float, height: Float): Offset {
