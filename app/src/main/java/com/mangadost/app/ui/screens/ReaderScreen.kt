@@ -64,6 +64,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.mangadost.app.Sources
+import com.mangadost.app.PageReferer
+import com.mangadost.app.KotatsuBridge
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -129,7 +133,7 @@ fun PageImage(url: String, filter: ColorFilter?, modifier: Modifier = Modifier) 
     var errorText by remember(url) { mutableStateOf("") }
     val model = remember(url, attempt) {
         val request = ImageRequest.Builder(ctx).data(url).crossfade(true)
-        val referer = com.mangadost.app.refererFor(url)
+        val referer = PageReferer.current?.takeIf { it.isNotBlank() } ?: com.mangadost.app.refererFor(url)
         if (referer.isNotEmpty()) request.setHeader("Referer", referer)
         request.build()
     }
@@ -183,7 +187,7 @@ fun WebtoonPage(url: String, filter: ColorFilter?) {
     var errorText by remember(url) { mutableStateOf("") }
     val model = remember(url, attempt) {
         val request = ImageRequest.Builder(ctx).data(url).crossfade(true)
-        val referer = com.mangadost.app.refererFor(url)
+        val referer = PageReferer.current?.takeIf { it.isNotBlank() } ?: com.mangadost.app.refererFor(url)
         if (referer.isNotEmpty()) request.setHeader("Referer", referer)
         request.build()
     }
@@ -324,6 +328,13 @@ fun ReaderScreen(
 ) {
     val ctx = LocalContext.current
     var attempt by remember { mutableStateOf(0) }
+
+    // HTML sources want the chapter page itself as Referer for their page images.
+    val chapterReferer = remember(source, chapterId) {
+        if (Sources.isKotatsu(source)) KotatsuBridge.chapterPageUrl(source, chapterId) else null
+    }
+    LaunchedEffect(chapterReferer) { PageReferer.current = chapterReferer }
+    DisposableEffect(Unit) { onDispose { PageReferer.current = null } }
     val res = rememberApi("pages-$source-$chapterId-$attempt") {
         val local = Downloads.localPages(ctx, source, chapterId)
         if (local != null) ChapterPages(local) else MangaApi.pages(source, chapterId)

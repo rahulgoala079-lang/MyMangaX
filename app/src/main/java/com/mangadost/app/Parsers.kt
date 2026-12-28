@@ -29,16 +29,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-private class SimpleCookieJar : CookieJar {
-    private val store = HashMap<String, List<Cookie>>()
-
-    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-        if (cookies.isNotEmpty()) store[url.host] = cookies
-    }
-
-    override fun loadForRequest(url: HttpUrl): List<Cookie> = store[url.host].orEmpty()
-}
-
 private object DefaultSourceConfig : MangaSourceConfig {
     private val values = HashMap<String, Any>()
 
@@ -54,7 +44,7 @@ private object DefaultSourceConfig : MangaSourceConfig {
 
 /** App side implementation of kotatsu-parsers MangaLoaderContext (shared OkHttp client + cookie jar). */
 class AppMangaLoaderContext : MangaLoaderContext() {
-    private val jar = SimpleCookieJar()
+    private val jar = AppNetwork.cookieJar
 
     override val httpClient: OkHttpClient = OkHttpClient.Builder()
         .dns(AppNetwork.dns)
@@ -307,6 +297,19 @@ object KotatsuBridge {
         return found?.first ?: Chapter(id = id, title = "", chapter = "", volume = "", pages = 0)
     }
 
+    /** Absolute chapter page URL (used as the Referer for its page images). */
+    fun chapterPageUrl(sourceId: String, chapterId: String): String? {
+        val parts = chapterId.split("|")
+        if (parts.size < 2) return null
+        return try {
+            val p = parserOf(sourceId)
+            val chapterUrl = decode(parts[1])
+            if (chapterUrl.startsWith("http")) chapterUrl else "https://${p.domain}/" + chapterUrl.trimStart('/')
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     suspend fun pages(sourceId: String, chapterId: String): ChapterPages {
         val p = parserOf(sourceId)
         val found = findChapter(p, chapterId) ?: throw RuntimeException("Chapter not found")
@@ -318,7 +321,56 @@ object KotatsuBridge {
             val resolved = runCatching { p.getPageUrl(pg) }.getOrElse { pg.url }
             sanitizeImageUrl(resolved, "https://${p.domain}")?.let { urls.add(it) }
         }
+        if (urls.isEmpty()) {
+            // Fallback for sources whose parser returned nothing: scrape the chapter page HTML ourselves.
+            val chapterUrl = chapterPageUrl(sourceId, chapterId)
+            if (chapterUrl != null) urls.addAll(scrapePages(chapterUrl))
+        }
         return ChapterPages(urls)
+    }
+
+    /** Scrapes a chapter page for images, honouring lazy-load attributes in priority order. */
+    private suspend fun scrapePages(chapterUrl: String): List<String> {
+        val html = try {
+            val request = okhttp3.Request.Builder()
+                .url(chapterUrl)
+                .header("User-Agent", context.getDefaultUserAgent())
+                .build()
+            context.httpClient.newCall(request).execute().use { it.body?.string().orEmpty() }
+        } catch (e: Exception) {
+            ""
+        }
+        if (html.isBlank()) return emptyList()
+        return try {
+            val doc = org.jsoup.Jsoup.parse(html, chapterUrl)
+            val out = ArrayList<String>()
+            val selectors = listOf(
+                ".reading-content img",
+                ".page-break img",
+                "#readerarea img",
+                ".chapter-content img",
+                ".entry-content img",
+                "article img",
+            )
+            for (sel in selectors) {
+                for (img in doc.select(sel)) {
+                    val raw = img.attr("data-src")
+                        .ifBlank { img.attr("data-lazy-src") }
+                        .ifBlank { img.attr("data-cfsrc") }
+                        .ifBlank { img.attr("data-original") }
+                        .ifBlank { img.attr("srcset").substringBefore(" ").trim() }
+                        .ifBlank { img.attr("src") }
+                    if (raw.isBlank() || raw.startsWith("data:")) continue
+                    val clean = sanitizeImageUrl(raw, chapterUrl) ?: continue
+                    if (clean.contains("1x1") || clean.contains("spacer") || clean.contains("blank.")) continue
+                    if (!out.contains(clean)) out.add(clean)
+                }
+                if (out.isNotEmpty()) break
+            }
+            out
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
     suspend fun rating(sourceId: String, id: String): Double? {

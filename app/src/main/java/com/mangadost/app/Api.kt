@@ -102,6 +102,7 @@ object MangaApi {
 
     private val client = OkHttpClient.Builder()
         .dns(AppNetwork.dns)
+        .cookieJar(AppNetwork.cookieJar)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .addInterceptor { chain ->

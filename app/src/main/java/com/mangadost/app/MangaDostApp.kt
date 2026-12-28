@@ -34,6 +34,7 @@ class MangaDostApp : Application(), ImageLoaderFactory {
         .okHttpClient {
             OkHttpClient.Builder()
                 .dns(AppNetwork.dns)
+                .cookieJar(AppNetwork.cookieJar)
                 .addInterceptor(ImageHeaderInterceptor())
                 .build()
         }

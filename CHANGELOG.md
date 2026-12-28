@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.3.0 — adult-source pages, shared cookies, more DoH
+- Page images for kotatsu-parsers (HTML) sources now send the chapter page URL as `Referer`
+  (`PageReferer`, set by ReaderScreen per chapter) — adult manhwa CDNs that reject the homepage referer work.
+- Shared cookie jar (`SimpleCookieJar`) across the API client, the kotatsu-parsers client and Coil,
+  so Cloudflare clearance cookies carry over to image requests.
+- DNS-over-HTTPS now tries Cloudflare `1.1.1.1` and Google `8.8.8.8` before the system resolver.
+- Kotatsu page fallback: when a parser returns no pages, the chapter HTML is scraped for images
+  (`data-src`, `data-lazy-src`, `data-cfsrc`, `data-original`, `srcset`, `src`), skipping `data:`/spacer URLs.
+- Cover failures log with `Log.e("CoilError", ...)` in `MangaCover`.
+- Version 2.3.0 (versionCode 230).
+
 ## v2.2.9 — all-source audit fixes
 - MangaDex chapters: if `translatedLanguage[]=en` returns no chapters, the feed is retried without the
   language filter so titles without English chapters still list something.

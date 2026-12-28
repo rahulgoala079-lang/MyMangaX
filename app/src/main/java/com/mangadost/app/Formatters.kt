@@ -124,3 +124,13 @@ object CoverCache {
 
     fun get(source: String, id: String): String? = map[key(source, id)]
 }
+
+
+/**
+ * Referer for chapter page images: the chapter's own page URL for HTML sources (set by ReaderScreen),
+ * because some CDNs reject image requests without the chapter page as Referer.
+ */
+object PageReferer {
+    @Volatile
+    var current: String? = null
+}

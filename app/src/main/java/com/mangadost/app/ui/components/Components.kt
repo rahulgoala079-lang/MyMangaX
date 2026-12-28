@@ -93,6 +93,9 @@ fun MangaCover(
         contentDescription = null,
         contentScale = contentScale,
         modifier = modifier,
+        onError = { e ->
+            android.util.Log.e("CoilError", "Failed URL: ${e.result.request.data}", e.result.throwable)
+        },
     ) {
         when (val st = painter.state) {
             is AsyncImagePainter.State.Loading, is AsyncImagePainter.State.Empty -> ShimmerBox(Modifier.fillMaxSize())
