@@ -32,6 +32,9 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -153,6 +156,32 @@ fun ExploreScreen(nav: NavHostController) {
         }
     }
 
+    // Pull-to-refresh: reload page 1 without hiding the list that is on screen.
+    var refreshing by remember { mutableStateOf(false) }
+    val refresh: () -> Unit = {
+        if (!refreshing) {
+            refreshing = true
+            scope.launch {
+                try {
+                    val list = withTimeoutOrNull(60_000L) {
+                        withContext(Dispatchers.IO) {
+                            MangaApi.browse(source, sort, genre = filter.genre, status = filter.status, page = 1)
+                        }
+                    }
+                    if (list != null) {
+                        items = list
+                        page = 1
+                        endReached = list.isEmpty()
+                        loadError = null
+                    }
+                } catch (e: Exception) {
+                    // keep what is on screen
+                }
+                refreshing = false
+            }
+        }
+    }
+
     val sourceOptions = listOf(Sources.ALL to "All sources") + Sources.labels
 
     Scaffold(
@@ -202,7 +231,22 @@ fun ExploreScreen(nav: NavHostController) {
         },
         bottomBar = { MangaDostBottomBar(nav, "explore") },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        val pullState = rememberPullToRefreshState()
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = refresh,
+            state = pullState,
+            modifier = Modifier.fillMaxSize().padding(padding),
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    color = MaterialTheme.colorScheme.primary,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+            },
+        ) {
             when {
                 loading -> LoadingGrid()
                 loadError != null -> {

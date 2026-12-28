@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.2.1 — pull to refresh on Explore
+- Explore grid is wrapped in Material 3 PullToRefreshBox: pull down at the top to reload page 1 (pagination resets,
+  the list stays on screen while the indicator spins, theme-coloured PullToRefreshDefaults.Indicator).
+- Version 3.2.1 (versionCode 248).
+
 ## v3.2.0 — update sources automatically
 - New switch in Manga sources: "Update sources automatically" — get repaired and new manga sources as soon as
   they are published, without updating the app (default on).
