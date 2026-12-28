@@ -21,6 +21,7 @@ import org.koitharu.kotatsu.parsers.model.MangaSource
 import org.koitharu.kotatsu.parsers.model.MangaState
 import org.koitharu.kotatsu.parsers.model.MangaPage
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
@@ -265,17 +266,26 @@ object KotatsuBridge {
             .map { toManga(it, sourceId) }
     }
 
-    /** getDetails() is slow (it fetches the page + chapters); reuse it for a couple of minutes. */
+    /**
+     * getDetails() is slow (it fetches the page + chapters); reuse it for a couple of minutes.
+     * The reader opens four loads at once (pages, chapter, manga, chapters) — a mutex makes them
+     * share ONE getDetails request instead of firing four at the site.
+     */
     private val detailsCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, KtManga>>()
+    private val detailsMutex = kotlinx.coroutines.sync.Mutex()
 
     private suspend fun details(p: MangaParser, sourceId: String, mangaUrl: String): KtManga {
         val key = "$sourceId|$mangaUrl"
-        val now = System.currentTimeMillis()
         val hit = detailsCache[key]
-        if (hit != null && now - hit.first < 120_000L) return hit.second
-        val full = p.getDetails(buildManga(p, mangaUrl))
-        detailsCache[key] = now to full
-        return full
+        if (hit != null && System.currentTimeMillis() - hit.first < 120_000L) return hit.second
+        return detailsMutex.withLock {
+            val again = detailsCache[key]
+            if (again != null && System.currentTimeMillis() - again.first < 120_000L) return@withLock again.second
+            val now = System.currentTimeMillis()
+            val full = p.getDetails(buildManga(p, mangaUrl))
+            detailsCache[key] = now to full
+            full
+        }
     }
 
     /** Absolute page URL of a manga (used for the "Verify in WebView" flow). */

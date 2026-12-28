@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.3.7 — one getDetails per chapter
+- Opening a kotatsu-parsers chapter starts four loads at once (pages, chapter, manga, chapters); each of
+  them called getDetails() → four identical requests to the site (Cloudflare / rate limits / slow). A mutex
+  now makes them share a single getDetails call.
+- Version 2.3.7 (versionCode 237).
+
 ## v2.3.6 — kotatsu-parsers page loading
 - Chapter pages of kotatsu-parsers sources are resolved in parallel (6 at a time) instead of one by one:
   gallery parsers (HentaiFox, NHentai, …) fetch the page HTML for every page, so a 30-page chapter used to
