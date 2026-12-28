@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.0.4 — Hide NSFW works for every source
+- The NSFW filter now also catches titles that carry no adult flag: a word check on the title / synopsis
+  (hentai, nsfw, sex, milf, smut, ecchi, yaoi, uncensored, …) hides adult manhwa from Omega and from
+  kotatsu-parsers sources without a content rating.
+- Version 3.0.4 (versionCode 244).
+
 ## v3.0.3 — NSFW toggle on Explore
 - Explore header has a one-tap "Hide NSFW" chip: it hides adult titles from the list (same flag as
   Settings → Manga sources → Disable NSFW) and reloads the grid with normal manga/manhwa.

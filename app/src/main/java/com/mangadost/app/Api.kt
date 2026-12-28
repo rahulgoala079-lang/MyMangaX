@@ -46,7 +46,21 @@ object Nsfw {
         incognito = Prefs.str(ctx, "nsfw_incognito", "ask")
     }
 
-    fun filter(list: List<Manga>): List<Manga> = if (hideAdult) list.filter { !it.adult } else list
+    /** Words that mark a title / synopsis as adult (Omega and some parsers give no adult flag). */
+    private val adultRegex = Regex(
+        "\\b(hentai|nsfw|xxx|porn|porno|sex|sexy|milf|smut|ecchi|lewd|erotic|yaoi|yuri|doujin|ntr|netorare|" +
+            "uncensored|nude|nudity|breasts?|rape|incest|fetish|bdsm|orgasm|masturbat\\w*|horny|slut|whore|" +
+            "18\\+|adult only)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** True when the title / description reads like an adult manga. */
+    fun looksAdult(title: String, description: String = ""): Boolean =
+        adultRegex.containsMatchIn(title) || adultRegex.containsMatchIn(description)
+
+    fun isAdult(m: Manga): Boolean = m.adult || looksAdult(m.title, m.description)
+
+    fun filter(list: List<Manga>): List<Manga> = if (hideAdult) list.filter { !isAdult(it) } else list
 }
 
 object Sources {
@@ -596,7 +610,8 @@ object MangaApi {
             source = Sources.OMEGA,
             authors = o.str("author"),
             chapters = if (o.isNull("chaptersCount")) null else o.optInt("chaptersCount"),
-            adult = o.optBoolean("isAdult", false) || o.str("rating").equals("nsfw", true),
+            adult = o.optBoolean("isAdult", false) || o.str("rating").equals("nsfw", true) ||
+                Nsfw.looksAdult(o.str("title"), o.str("description")),
         )
     }
 
